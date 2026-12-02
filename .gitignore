@@ -1,0 +1,41 @@
+
+# Entornos virtuales
+.venv/
+.venv312/
+venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Archivos temporales
+*.log
+*.tmp
+*.bak
+
+# Audio generado
+*.wav
+audio/*.mp3
+audio/*.m4a
+
+# Archivos de configuración local
+.env
+.env.*
+
+# Editores
+.vscode/
+.idea/
+
+# Caché de herramientas
+.cache/
+
+voices/*.onnx
+voices/*.onnx.json
