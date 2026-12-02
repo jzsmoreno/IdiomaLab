@@ -1,0 +1,3 @@
+# Mantiene el directorio voices/ en el repositorio.
+# Las voces de Piper (*.onnx y *.onnx.json) se descargan con install.sh
+# o con: python -m piper.download_voices --data-dir voices <voz>

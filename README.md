@@ -1,7 +1,8 @@
-
-# 🌍 Asistente Personal de Idiomas
+# 🌍 IdiomaLab — Asistente Personal de Idiomas
 
 Asistente personal para aprender idiomas mediante conversaciones por voz e inteligencia artificial ejecutada localmente.
+
+Repositorio: https://github.com/jzsmoreno/IdiomaLab
 
 El proyecto permite practicar alemán, inglés y japonés mediante una interacción por voz. Utiliza Ollama para generar respuestas, MLX Whisper para reconocer el habla y Piper para sintetizar las respuestas con voces neuronales.
 
@@ -37,6 +38,7 @@ La configuración permite seleccionar el idioma al iniciar el programa y utiliza
 ## 💻 Requisitos
 
 - macOS con Apple Silicon (M1, M2, M3, M4 o posterior).
+- Git, para clonar el repositorio.
 - Python 3.12.
 - Homebrew.
 - Ollama.
@@ -49,11 +51,13 @@ La configuración permite seleccionar el idioma al iniciar el programa y utiliza
 ## 📁 Estructura del proyecto
 
 ```text
-idiomas/
+IdiomaLab/
 │
 ├── config.py
 ├── install.sh
+├── pyproject.toml
 ├── README.md
+├── LICENSE
 │
 ├── models/
 │   ├── Modelfile.aleman
@@ -62,9 +66,12 @@ idiomas/
 │
 ├── audio/
 │   ├── asistente.py
-│   └── .venv312/
+│   ├── prueba.py
+│   ├── conversacion.wav     ← se genera al grabar (ignorado por git)
+│   ├── respuesta.wav        ← se genera con Piper (ignorado por git)
+│   └── .venv312/            ← entorno virtual creado por install.sh
 │
-└── voices/
+└── voices/                  ← descargado por install.sh (ignorado por git)
     ├── de_DE-thorsten-medium.onnx
     ├── de_DE-thorsten-medium.onnx.json
     ├── en_US-ryan-medium.onnx
@@ -73,7 +80,13 @@ idiomas/
     └── ja_JP-hi_fi_captain-medium.onnx.json
 ```
 
-Los modelos descargados de Whisper se almacenan en la caché local de Hugging Face.
+Solo los scripts (`config.py`, `install.sh`, `audio/*.py`), los Modelfiles y los archivos de configuración del proyecto están versionados en el repositorio. El entorno virtual, las voces de Piper, los archivos de audio generados y el `ollama.log` están excluidos mediante `.gitignore`.
+
+Los modelos descargados de Whisper se almacenan en la caché local de Hugging Face:
+
+```text
+~/.cache/huggingface/hub/models--mlx-community--whisper-large-v3-turbo/snapshots/
+```
 
 ## 1. Comprobar el equipo
 
@@ -117,20 +130,36 @@ brew install uv ffmpeg portaudio ollama
 
 Si Ollama ya está instalado, no necesitas volver a instalarlo.
 
-## 3. Crear el proyecto
+## 3. Clonar el proyecto
 
-Crear los directorios:
+Clonar el repositorio en tu directorio personal:
 
 ```bash
-mkdir -p ~/IA/idiomas/audio
-mkdir -p ~/IA/idiomas/voices
-mkdir -p ~/IA/idiomas/models
+git clone https://github.com/jzsmoreno/IdiomaLab.git ~/IdiomaLab
 ```
 
 Entrar en el directorio principal:
 
 ```bash
-cd ~/IA/idiomas
+cd ~/IdiomaLab
+```
+
+El proyecto puede ubicarse en cualquier ruta: `install.sh` calcula la raíz a partir de su propia ubicación, por lo que no necesita rutas absolutas. En este documento se utiliza `~/IdiomaLab` como ejemplo; si clonas en otra carpeta (por ejemplo, `~/Documents/GitHub/IdiomaLab`), sustituye esa ruta en todos los comandos. Para conocer la ruta real de tu copia:
+
+```bash
+cd /ruta/a/tu/copia/IdiomaLab && pwd
+```
+
+Las carpetas `audio/`, `models/` y `voices/` deben existir antes de ejecutar el instalador. Tras el clonado, `audio/` y `models/` ya contienen archivos versionados; si `voices/` no existe en tu clon, créala:
+
+```bash
+mkdir -p ~/IdiomaLab/voices
+```
+
+Comprobar la estructura:
+
+```bash
+ls -la ~/IdiomaLab
 ```
 
 ## 4. Configurar los modelos de Ollama
@@ -164,13 +193,13 @@ ollama pull qwen3:4b
 
 ```bash
 ollama create profesor-aleman \
-  -f ~/IA/idiomas/models/Modelfile.aleman
+  -f ~/IdiomaLab/models/Modelfile.aleman
 
 ollama create profesor-ingles \
-  -f ~/IA/idiomas/models/Modelfile.ingles
+  -f ~/IdiomaLab/models/Modelfile.ingles
 
 ollama create profesor-japones \
-  -f ~/IA/idiomas/models/Modelfile.japones
+  -f ~/IdiomaLab/models/Modelfile.japones
 ```
 
 Comprobar los modelos:
@@ -193,24 +222,25 @@ El proyecto incluye `install.sh`, un script Bash que automatiza la preparación 
 
 Se encarga de:
 
+- Comprobar la estructura del proyecto (`audio/`, `models/`, `voices/`, `config.py` y `audio/asistente.py`).
 - Comprobar macOS y Apple Silicon.
-- Instalar las herramientas necesarias mediante Homebrew.
-- Instalar Python 3.12.
-- Crear el entorno virtual.
-- Instalar las dependencias de Python.
-- Descargar Whisper.
-- Descargar las voces de Piper.
-- Comprobar e iniciar Ollama si es necesario.
+- Instalar `uv`, `ffmpeg`, `portaudio` y, si falta, Ollama mediante Homebrew.
+- Instalar Python 3.12 con `uv`.
+- Crear el entorno virtual en `audio/.venv312`.
+- Instalar las dependencias de Python (`mlx`, `mlx-whisper`, `numpy`, `requests`, `sounddevice`, `soundfile` y `piper-tts[ja]`).
+- Descargar el modelo Whisper Large V3 Turbo en la caché de Hugging Face.
+- Descargar las voces de Piper en `voices/`.
+- Comprobar e iniciar Ollama si es necesario (el registro se guarda en `ollama.log`).
 - Descargar Qwen3 4B.
 - Crear los tres profesores personalizados.
-- Verificar las dependencias instaladas.
+- Verificar las dependencias instaladas y mostrar las instrucciones de arranque.
 
 ### Ejecutar el instalador
 
 Desde el directorio principal:
 
 ```bash
-cd ~/IA/idiomas
+cd ~/IdiomaLab
 ```
 
 Dar permisos de ejecución:
@@ -235,7 +265,7 @@ El archivo `config.py` contiene los parámetros principales del proyecto.
 
 Permite configurar:
 
-- Directorios del proyecto.
+- Directorios del proyecto (`BASE`, `AUDIO_DIR` y `VOICE_DIR`).
 - Idiomas disponibles.
 - Modelos de Ollama.
 - Idiomas de transcripción de Whisper.
@@ -243,6 +273,7 @@ Permite configurar:
 - Dirección de la API de Ollama.
 - Parámetros de conexión.
 - Dispositivos de entrada y salida de audio.
+- Repositorio y ruta local del modelo de Whisper.
 
 Ejemplo de configuración de idiomas:
 
@@ -254,6 +285,7 @@ LANGUAGES = {
         "model": "profesor-aleman",
         "whisper": "German",
         "voice": "de_DE-thorsten-medium.onnx",
+        "greeting": "Bereit.",
     },
     "2": {
         "name": "Inglés",
@@ -261,6 +293,7 @@ LANGUAGES = {
         "model": "profesor-ingles",
         "whisper": "English",
         "voice": "en_US-ryan-medium.onnx",
+        "greeting": "Ready.",
     },
     "3": {
         "name": "Japonés",
@@ -268,9 +301,23 @@ LANGUAGES = {
         "model": "profesor-japones",
         "whisper": "Japanese",
         "voice": "ja_JP-hi_fi_captain-medium.onnx",
+        "greeting": "準備完了。",
     },
 }
 ```
+
+La ruta de cada voz se resuelve automáticamente con `get_language_config()`, que combina `VOICE_DIR` con el archivo indicado en `voice` y añade la clave `voice_path`.
+
+Las rutas principales se definen así:
+
+```python
+BASE = Path(__file__).resolve().parent
+
+AUDIO_DIR = BASE / "audio"
+VOICE_DIR = BASE / "voices"
+```
+
+Por eso el proyecto funciona desde cualquier ubicación: `BASE` siempre apunta al directorio donde se encuentra `config.py`.
 
 La configuración completa se encuentra en `config.py`.
 
@@ -279,7 +326,7 @@ La configuración completa se encuentra en `config.py`.
 Entrar en el directorio de audio:
 
 ```bash
-cd ~/IA/idiomas/audio
+cd ~/IdiomaLab/audio
 ```
 
 Activar el entorno virtual:
@@ -292,6 +339,12 @@ Ejecutar:
 
 ```bash
 python asistente.py
+```
+
+También puedes ejecutarlo sin activar el entorno, usando directamente el intérprete del entorno virtual:
+
+```bash
+~/IdiomaLab/audio/.venv312/bin/python ~/IdiomaLab/audio/asistente.py
 ```
 
 Al iniciar aparecerá un menú para seleccionar el idioma.
@@ -329,6 +382,13 @@ El asistente utilizará automáticamente el modelo de Ollama, el idioma de Whisp
 
 ## 🔍 Verificación de la instalación
 
+Activa primero el entorno virtual para que los comandos siguientes usen las dependencias correctas:
+
+```bash
+cd ~/IdiomaLab/audio
+source .venv312/bin/activate
+```
+
 ### Python
 
 ```bash
@@ -338,7 +398,7 @@ python --version
 ### Dependencias
 
 ```bash
-python -c "import mlx, mlx_whisper, numpy, requests, sounddevice, soundfile, piper; print('Dependencias OK')"
+python -c "import mlx.core, mlx_whisper, numpy, requests, sounddevice, soundfile, piper; print('Dependencias OK')"
 ```
 
 ### Dispositivos de audio
@@ -362,15 +422,31 @@ curl http://localhost:11434/api/tags
 ### Modelos de voz
 
 ```bash
-ls -lh ~/IA/idiomas/voices/
+ls -lh ~/IdiomaLab/voices/
 ```
 
 ### Estructura del proyecto
 
 ```bash
-ls -la ~/IA/idiomas
-ls -la ~/IA/idiomas/audio
-ls -la ~/IA/idiomas/models
+ls -la ~/IdiomaLab
+ls -la ~/IdiomaLab/audio
+ls -la ~/IdiomaLab/models
+```
+
+### Modelo de Whisper
+
+```bash
+ls -la ~/.cache/huggingface/hub/models--mlx-community--whisper-large-v3-turbo/snapshots/
+```
+
+### Transcripción de un archivo de prueba
+
+`audio/prueba.py` es un script auxiliar que transcribe un archivo de audio con Whisper (en alemán), sin necesidad de usar el micrófono:
+
+```bash
+cd ~/IdiomaLab/audio
+source .venv312/bin/activate
+python prueba.py /ruta/a/tu/archivo.m4a
 ```
 
 ## ⚙️ Configuración de audio
@@ -385,6 +461,8 @@ OUTPUT_DEVICE_NAME = "Auriculares externos"
 ```
 
 Si tus dispositivos tienen otros nombres, modifica estas variables en `config.py`.
+
+La comparación no distingue mayúsculas de minúsculas y se hace por coincidencia parcial del nombre del dispositivo, por lo que basta con indicar una parte representativa, como `"micrófono"` o `"airpods"`.
 
 Para consultar los dispositivos disponibles:
 
@@ -408,6 +486,12 @@ Si no está iniciado:
 ollama serve
 ```
 
+El instalador crea el registro del servidor en `~/IdiomaLab/ollama.log` cuando lo inicia automáticamente:
+
+```bash
+tail -n 50 ~/IdiomaLab/ollama.log
+```
+
 ### No encuentro un modelo personalizado
 
 Comprueba los modelos disponibles:
@@ -416,7 +500,24 @@ Comprueba los modelos disponibles:
 ollama list
 ```
 
-Si falta alguno, vuelve a crearlo utilizando su Modelfile.
+Si falta alguno, vuelve a crearlo utilizando su Modelfile:
+
+```bash
+cd ~/IdiomaLab
+ollama create profesor-aleman -f models/Modelfile.aleman
+ollama create profesor-ingles -f models/Modelfile.ingles
+ollama create profesor-japones -f models/Modelfile.japones
+```
+
+### El instalador se detiene con «No existe voices/»
+
+`voices/` no contiene archivos versionados (las voces están en `.gitignore`). Créala y vuelve a ejecutar el instalador:
+
+```bash
+mkdir -p ~/IdiomaLab/voices
+cd ~/IdiomaLab
+./install.sh
+```
 
 ### No encuentro el micrófono o los auriculares
 
@@ -433,7 +534,7 @@ Comprueba los nombres configurados en `config.py`.
 Comprueba los archivos:
 
 ```bash
-ls -lh ~/IA/idiomas/voices/
+ls -lh ~/IdiomaLab/voices/
 ```
 
 Cada voz necesita sus dos archivos:
@@ -441,6 +542,21 @@ Cada voz necesita sus dos archivos:
 ```text
 modelo.onnx
 modelo.onnx.json
+```
+
+Si falta alguna, descárgala de nuevo:
+
+```bash
+cd ~/IdiomaLab
+./install.sh
+```
+
+O manualmente, con el intérprete del entorno virtual:
+
+```bash
+~/IdiomaLab/audio/.venv312/bin/python -m piper.download_voices \
+  --data-dir ~/IdiomaLab/voices \
+  de_DE-thorsten-medium
 ```
 
 ### Problemas con MLX
