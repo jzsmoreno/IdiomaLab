@@ -93,6 +93,12 @@ LANGUAGE_CHECK_NUM_PREDICT = 40  # tokens máximos de la comprobación
 LANGUAGE_CHECK_TIMEOUT = 30  # segundos máximos de la comprobación
 
 # =====================================
+# PRONUNCIACIÓN (ESCUCHAR DIÁLOGOS)
+# =====================================
+
+PRONUNCIATION_SLOW_SCALE = 1.4  # --length-scale de Piper (más alto = más lento)
+
+# =====================================
 # TRADUCCIÓN DE LA RESPUESTA (AYUDA)
 # =====================================
 

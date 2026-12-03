@@ -56,6 +56,7 @@ from config import (
     LANGUAGE_CHECK_TIMEOUT,
     SHOW_ANSWER_TRANSLATION,
     ANSWER_TRANSLATION_NUM_PREDICT,
+    PRONUNCIATION_SLOW_SCALE,
     WHISPER_LANGUAGE,
     INPUT_DEVICE_NAME,
     OUTPUT_DEVICE_NAME,
@@ -1180,22 +1181,29 @@ def transcribe(filename, whisper_model_path, language):
 # =====================================
 
 
-def speak(text, voice, output_device):
+def speak(text, voice, output_device, slow=False):
 
     filename = AUDIO_DIR / "respuesta.wav"
 
+    command = [
+        sys.executable,
+        "-m",
+        "piper",
+        "--model",
+        str(voice),
+        "--output_file",
+        str(filename),
+    ]
+
+    if slow:
+
+        command += ["--length-scale", str(PRONUNCIATION_SLOW_SCALE)]
+
+    command.append(text)
+
     with terminal_activity("Generando la voz con Piper..."):
         subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "piper",
-                "--model",
-                str(voice),
-                "--output_file",
-                str(filename),
-                text,
-            ],
+            command,
             check=True,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -1457,6 +1465,135 @@ LIBRARY_ALIASES = {
 }
 
 
+# =====================================
+# PRONUNCIACIÓN DE LOS DIÁLOGOS
+# =====================================
+
+
+def last_teacher_message(messages):
+
+    for message in reversed(messages):
+
+        if message.get("role") == "assistant":
+
+            return (message.get("content") or "").strip()
+
+    return ""
+
+
+def show_dialogue(messages, limit=20):
+
+    if not messages:
+
+        print("\nTodavía no hay diálogos en esta sesión.")
+        return
+
+    start = max(0, len(messages) - limit)
+
+    print("\nDIÁLOGOS DE LA SESIÓN (usa «escuchar <n>» o «escuchar lento <n>»):")
+
+    for index in range(start, len(messages)):
+
+        message = messages[index]
+        who = "Tú" if message.get("role") == "user" else "Profesor"
+        text = " ".join((message.get("content") or "").split())
+
+        print(f"  {index + 1}. {who}: {text[:120]}")
+
+    if start > 0:
+
+        print(f"  (se muestran los últimos {limit} de {len(messages)})")
+
+
+def handle_pronunciation(command, messages, voice, output_device):
+    """Atiende los comandos de pronunciación. Devuelve True si era uno de ellos."""
+
+    normalized = command.strip().lower()
+
+    first, _, rest = normalized.partition(" ")
+    rest = rest.strip()
+
+    slow = False
+
+    if rest == "lento" or rest.startswith("lento "):
+
+        slow = True
+        rest = rest[len("lento") :].strip()
+
+    if first in ("dialogos", "diálogos", "dialogo", "diálogo") and not rest:
+
+        show_dialogue(messages)
+        return True
+
+    if first in ("repetir", "repite") and not rest:
+
+        text = last_teacher_message(messages)
+
+        if not text:
+
+            print("\nTodavía no hay una respuesta del profesor que repetir.")
+            return True
+
+        if voice is None or output_device is None:
+
+            print("\nLa voz no está disponible.")
+            return True
+
+        print("\n🔊 Profesor:", text)
+        speak(text, voice, output_device, slow=slow)
+        return True
+
+    if first == "pronunciar":
+
+        if not rest:
+
+            print("\nUso: pronunciar [lento] <texto>")
+            return True
+
+        if voice is None or output_device is None:
+
+            print("\nLa voz no está disponible.")
+            return True
+
+        print("\n🔊 Pronunciación:", rest)
+        speak(rest, voice, output_device, slow=slow)
+        return True
+
+    if first == "escuchar":
+
+        if not rest.isdigit():
+
+            return False
+
+        index = int(rest)
+
+        if not 1 <= index <= len(messages):
+
+            print(f"\nNo existe el diálogo {index}. Usa «dialogos» para ver la lista.")
+            return True
+
+        message = messages[index - 1]
+        text = (message.get("content") or "").strip()
+
+        if not text:
+
+            print("\nEse diálogo está vacío.")
+            return True
+
+        if voice is None or output_device is None:
+
+            print("\nLa voz no está disponible.")
+            return True
+
+        who = "Tú" if message.get("role") == "user" else "Profesor"
+
+        print(f"\n🔊 {who}:", text)
+        speak(text, voice, output_device, slow=slow)
+        return True
+
+    return False
+
+
 def show_commands():
 
     print("\nCOMANDOS (se ejecutan al instante, sin pasar por el profesor):")
@@ -1468,6 +1605,10 @@ def show_commands():
     print("   listar · agregar <ruta> · quitar <n> · buscar <texto> · grafo [borrar]")
     print("   estado · activar · desactivar = usar o no el grafo al responder")
     print("liberar = descargar los modelos de Ollama de la memoria")
+    print("repetir [lento] = oír otra vez la última respuesta del profesor")
+    print("dialogos = ver los diálogos de la sesión numerados")
+    print("escuchar [lento] <n> = oír el diálogo número n")
+    print("pronunciar [lento] <texto> = oír cómo se pronuncia un texto")
     print("reiniciar = nueva conversación")
     print("salir = terminar")
 
@@ -1650,6 +1791,10 @@ def main():
             continue
 
         if action:
+            continue
+
+        # COMANDOS DE PRONUNCIACIÓN (repetir, dialogos, escuchar, pronunciar)
+        if handle_pronunciation(command, messages, voice, output_device):
             continue
 
         # ENTRADA DE TEXTO O AUDIO

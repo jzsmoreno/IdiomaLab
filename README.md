@@ -406,8 +406,32 @@ El asistente recuerda hasta 50 diálogos por sesión (`MAX_HISTORY_DIALOGS`). Cu
 | `biblioteca` | Gestionar los PDFs de conocimiento |
 | `listar` · `agregar <ruta>` · `quitar <n>` · `buscar <texto>` · `grafo [borrar]` | Atajos directos de la biblioteca |
 | `biblioteca estado` · `biblioteca activar` · `biblioteca desactivar` | Consultar / activar / desactivar el uso del grafo (desactivado por defecto) |
+| `repetir` · `repetir lento` | Volver a oír la última respuesta del profesor (lento = pronunciación pausada) |
+| `dialogos` | Ver la conversación numerada para elegir qué escuchar |
+| `escuchar <n>` · `escuchar lento <n>` | Oír el diálogo número `n` (el tuyo o el del profesor) |
+| `pronunciar <texto>` · `pronunciar lento <texto>` | Oír cómo se pronuncia un texto con la voz del profesor |
 | `reiniciar` | Borrar el historial de conversación |
 | `salir` | Finalizar el programa |
+
+### Pronunciación de los diálogos
+
+Los diálogos guardados en la sesión se pueden escuchar con la voz del profesor (Piper):
+
+```text
+dialogos
+  DIÁLOGOS DE LA SESIÓN (usa «escuchar <n>» o «escuchar lento <n>»):
+    1. Tú: Hello, explain the present perfect.
+    2. Profesor: The present perfect connects past and now.
+
+escuchar 2          → reproduce la respuesta del profesor
+escuchar lento 2    → la misma frase, más despacio (--length-scale)
+repetir             → repite la última respuesta del profesor
+pronunciar lento present perfect   → pronunciación pausada de un texto
+```
+
+- Solo habla: no envía nada al profesor, no gasta tokens y no modifica el historial.
+- Los textos que escuchas son los que están en la conversación, es decir, ya en el idioma del profesor (tu frase traducida cuando hiciste la pregunta en español).
+- La velocidad del modo lento se ajusta con `PRONUNCIATION_SLOW_SCALE` en `config.py` (más alto = más lento; 1.4 por defecto).
 
 ## 📚 Biblioteca de conocimiento
 
