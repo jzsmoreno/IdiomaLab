@@ -421,7 +421,7 @@ Los comandos se ejecutan al instante: no se envían al profesor.
 
 ### Memoria de la sesión
 
-El asistente recuerda hasta 50 diálogos por sesión (`MAX_HISTORY_DIALOGS`). Cuando la conversación supera el presupuesto de contexto (`MAX_HISTORY_CHARS`), los turnos más antiguos se resumen automáticamente en español y ese resumen se envía al profesor como memoria, sin contaminar el historial. El comando `reiniciar` borra también la memoria.
+El asistente recuerda hasta 50 diálogos por sesión (`MAX_HISTORY_DIALOGS`). Cuando la conversación supera el presupuesto de contexto (`MAX_HISTORY_CHARS`), los turnos más antiguos se resumen automáticamente en español y ese resumen se envía al profesor como memoria, sin contaminar el historial. El comando `reiniciar` (o `limpiar`, `borrar historial`, `nueva conversación`…) borra también la memoria.
 
 | Comando | Función |
 |---|---|
@@ -438,7 +438,7 @@ El asistente recuerda hasta 50 diálogos por sesión (`MAX_HISTORY_DIALOGS`). Cu
 | `escuchar <n>` · `escuchar lento <n>` | Oír el diálogo número `n` (el tuyo o el del profesor) |
 | `<n>` | Atajo de `escuchar <n>`: escribe solo el número del diálogo (p. ej. `2` o `lento 2`) |
 | `pronunciar <texto>` · `pronunciar lento <texto>` | Oír cómo se pronuncia un texto con la voz del profesor |
-| `reiniciar` | Borrar el historial de conversación |
+| `reiniciar` | Empezar de cero: borra el historial y la memoria de la sesión. Alias: `reset`, `clear`, `limpiar`, `limpiar historial`, `borrar historial`, `nueva conversación`, `nueva sesión`, `empezar de nuevo` |
 | `salir` | Finalizar el programa |
 
 ### Pronunciación de los diálogos

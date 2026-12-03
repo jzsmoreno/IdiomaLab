@@ -1052,6 +1052,41 @@ def compress_history(memory, messages, model):
     return True
 
 
+def reset_conversation(messages, memory=None):
+    """Borra el historial de la sesión y el resumen de memoria.
+
+    Devuelve cuántos mensajes se han eliminado.
+    """
+
+    cleared = len(messages)
+
+    messages.clear()
+
+    if memory is not None:
+
+        memory["summary"] = ""
+
+    return cleared
+
+
+def restart_conversation(messages, memory=None):
+    """Reinicia la conversación y avisa de lo borrado."""
+
+    cleared = reset_conversation(messages, memory)
+
+    if cleared:
+
+        print(f"\n🧹 Conversación reiniciada: {cleared} mensajes y la " "memoria borrados.")
+
+    else:
+
+        print("\n🧹 La conversación ya estaba vacía.")
+
+    print("Puedes empezar de nuevo cuando quieras.")
+
+    return cleared
+
+
 def ask_teacher(text, messages, model, summary="", language=None, info=None):
 
     # TRADUCIR SOLO SI EL ESTUDIANTE USA OTRO IDIOMA
@@ -1755,7 +1790,7 @@ COMMANDS = [
     ("escuchar [lento] <n>", "oír el diálogo número n"),
     ("<n>", "atajo de «escuchar <n>» (por ejemplo «2» o «lento 2»)"),
     ("pronunciar [lento] <texto>", "oír cómo se pronuncia un texto"),
-    ("reiniciar", "nueva conversación"),
+    ("reiniciar", "nueva conversación: borra el historial y la memoria"),
     ("salir", "terminar"),
 ]
 
@@ -1899,9 +1934,29 @@ def handle_command(command):
 
     if normalized in (
         "reiniciar",
+        "reiniciar la conversación",
+        "reiniciar la conversacion",
+        "reiniciar conversación",
+        "reiniciar conversacion",
         "reset",
+        "clear",
+        "limpiar",
+        "limpiar historial",
+        "limpiar la conversación",
+        "limpiar la conversacion",
+        "limpiar conversación",
+        "limpiar conversacion",
+        "borrar historial",
+        "borrar la conversación",
+        "borrar la conversacion",
+        "borrar conversación",
+        "borrar conversacion",
         "nueva conversación",
         "nueva conversacion",
+        "nueva sesión",
+        "nueva sesion",
+        "empezar de nuevo",
+        "borrar memoria",
     ):
         return "reiniciar"
 
@@ -2051,10 +2106,9 @@ def main():
 
         if action == "reiniciar":
 
-            messages.clear()
-            memory["summary"] = ""
+            restart_conversation(messages, memory)
 
-            print("Conversación reiniciada.")
+            continue
 
             continue
 
