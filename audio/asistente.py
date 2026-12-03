@@ -54,6 +54,8 @@ from config import (
     LANGUAGE_CHECK_MODEL,
     LANGUAGE_CHECK_NUM_PREDICT,
     LANGUAGE_CHECK_TIMEOUT,
+    SHOW_ANSWER_TRANSLATION,
+    ANSWER_TRANSLATION_NUM_PREDICT,
     WHISPER_LANGUAGE,
     INPUT_DEVICE_NAME,
     OUTPUT_DEVICE_NAME,
@@ -524,6 +526,14 @@ LANGUAGE_KEYS = {
     "Japanese": "ja",
 }
 
+# Nombre del idioma del estudiante para el prompt de ayuda
+LANGUAGE_NAMES = {
+    "es": "Spanish",
+    "en": "English",
+    "de": "German",
+    "ja": "Japanese",
+}
+
 
 def _load_stopwords_by_language():
 
@@ -761,6 +771,74 @@ def translate_instruction(text, language, model):
     return response.json()["message"]["content"].strip()
 
 
+def show_answer_translation(answer, language, model, student_language):
+    """Muestra la respuesta traducida al idioma del estudiante (solo ayuda).
+
+    No se guarda en el historial, ni en la memoria de la sesión, ni en el grafo:
+    únicamente se imprime por pantalla.
+    """
+
+    if not SHOW_ANSWER_TRANSLATION or not answer:
+
+        return
+
+    expected = LANGUAGE_KEYS.get(language.get("code", ""))
+
+    target = LANGUAGE_NAMES.get(student_language or "")
+
+    # Nada que traducir si el estudiante ya habla el idioma del profesor
+    if not target or student_language == expected:
+
+        return
+
+    prompt = get_prompt(
+        language["model"],
+        "traduccion_ayuda",
+        "Translate the following teacher message into {idioma}. Do not "
+        "explain anything; reply only with the translation.",
+    ).replace("{idioma}", target)
+
+    try:
+
+        response = requests.post(
+            OLLAMA_URL,
+            json={
+                "model": TRANSLATOR_MODEL or model,
+                "messages": [
+                    {
+                        # Neutraliza la persona del profesor para esta llamada.
+                        "role": "system",
+                        "content": (
+                            "You are a precise translator. Reply only with the "
+                            "translation, without comments or explanations."
+                        ),
+                    },
+                    {
+                        "role": "user",
+                        "content": prompt + "\n\n" + answer,
+                    },
+                ],
+                "stream": False,
+                "keep_alive": OLLAMA_KEEP_ALIVE,
+                "think": OLLAMA_THINKING,
+                "options": {"num_predict": ANSWER_TRANSLATION_NUM_PREDICT},
+            },
+            timeout=TRANSLATOR_TIMEOUT,
+        )
+
+        response.raise_for_status()
+
+        translated = response.json()["message"]["content"].strip()
+
+    except Exception:
+
+        return
+
+    if translated:
+
+        print("📝 Traducción (ayuda):", translated)
+
+
 # =====================================
 # HISTORIAL: PRESUPUESTO DE CONTEXTO
 # =====================================
@@ -884,7 +962,7 @@ def compress_history(memory, messages, model):
     return True
 
 
-def ask_teacher(text, messages, model, summary="", language=None):
+def ask_teacher(text, messages, model, summary="", language=None, info=None):
 
     # TRADUCIR SOLO SI EL ESTUDIANTE USA OTRO IDIOMA
     if TRANSLATE_INSTRUCTIONS and language:
@@ -892,6 +970,13 @@ def ask_teacher(text, messages, model, summary="", language=None):
         expected = LANGUAGE_KEYS.get(language.get("code", ""))
 
         detected, local, needs = check_student_language(text, language)
+
+        if info is not None:
+
+            info["detected"] = detected
+            info["local"] = local
+            info["needs"] = needs
+            info["expected"] = expected
 
         print(
             f"\n🌐 Idioma del estudiante: {detected or local or 'desconocido'}"
@@ -1169,6 +1254,10 @@ def show_configuration(
         print(
             "Comprobación del idioma:",
             "modelo en JSON" if LANGUAGE_CHECK_MODEL else "detección local",
+        )
+        print(
+            "Traducción de la respuesta:",
+            "visible (no se guarda)" if SHOW_ANSWER_TRANSLATION else "desactivada",
         )
     else:
         print("Traducción de instrucciones: desactivada")
@@ -1606,15 +1695,26 @@ def main():
         # RESPUESTA DEL PROFESOR
         try:
 
+            turn = {}
+
             answer = ask_teacher(
                 text,
                 messages,
                 model,
                 memory["summary"],
                 language,
+                turn,
             )
 
             print("\n👨‍🏫 Profesor:", answer)
+
+            # Ayuda: traducción de la respuesta (solo se muestra, no se guarda)
+            show_answer_translation(
+                answer,
+                language,
+                model,
+                turn.get("detected") or turn.get("local"),
+            )
 
             speak(
                 answer,

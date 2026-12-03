@@ -93,6 +93,13 @@ LANGUAGE_CHECK_NUM_PREDICT = 40  # tokens máximos de la comprobación
 LANGUAGE_CHECK_TIMEOUT = 30  # segundos máximos de la comprobación
 
 # =====================================
+# TRADUCCIÓN DE LA RESPUESTA (AYUDA)
+# =====================================
+
+SHOW_ANSWER_TRANSLATION = True  # muestra la respuesta traducida (no se guarda)
+ANSWER_TRANSLATION_NUM_PREDICT = 300  # tokens máximos de la traducción de ayuda
+
+# =====================================
 # CONFIGURACIÓN DE WHISPER
 # =====================================
 

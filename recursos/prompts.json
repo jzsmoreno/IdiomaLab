@@ -7,21 +7,24 @@
       "traduccion": "Übersetze die folgende Nachricht einer lernenden Person ins Deutsche. Wenn sie bereits auf Deutsch ist, gib sie unverändert zurück. Erkläre nichts; antworte nur mit der Übersetzung.",
       "contexto_biblioteca": "INFORMATIONEN AUS DER BIBLIOTHEK DER LERNENDEN\nDie folgenden Abschnitte stammen aus PDFs, die die lernende Person hinzugefügt hat.\nNutze sie als Referenz für deine Erklärungen und Beispiele, wenn sie zur Nachricht der lernenden Person passen, und nenne das Dokument, aus dem die Information stammt.\nWenn sie nicht relevant sind, ignoriere sie und antworte wie gewohnt.",
       "relacionados": "Verwandte Begriffe in der Bibliothek: ",
-      "memoria": "GEDÄCHTNIS DER SITZUNG (Zusammenfassung früherer Beiträge): "
+      "memoria": "GEDÄCHTNIS DER SITZUNG (Zusammenfassung früherer Beiträge): ",
+      "traduccion_ayuda": "Translate the following teacher message into {idioma}. Do not explain anything; reply only with the translation."
     },
     "profesor-ingles": {
       "resumen": "Summarize the following conversation in English, in the third person and in at most 150 words: topics covered, learner mistakes, vocabulary learned and pending goals. Keep any information that is useful to continue the class.",
       "traduccion": "Translate the following message from a learner into English. If it is already in English, return it unchanged. Do not explain anything; reply only with the translation.",
       "contexto_biblioteca": "INFORMATION FROM THE LEARNER'S LIBRARY\nThe following excerpts come from PDFs that the learner has added.\nUse them as reference for your explanations and examples when they relate to the learner's message, mentioning the document the information comes from.\nIf they are not relevant, ignore them and answer as usual.",
       "relacionados": "Related concepts in the library: ",
-      "memoria": "SESSION MEMORY (summary of previous turns): "
+      "memoria": "SESSION MEMORY (summary of previous turns): ",
+      "traduccion_ayuda": "Translate the following teacher message into {idioma}. Do not explain anything; reply only with the translation."
     },
     "profesor-japones": {
       "resumen": "次の会話を日本語で、三人称で、150語以内に要約してください。扱った話題、学習者の間違い、学んだ語彙、残っている目標を含めてください。授業を続けるのに役立つ情報は残してください。",
       "traduccion": "次の学習者のメッセージを日本語に翻訳してください。すでに日本語ならそのまま返してください。説明はせず、翻訳だけを返してください。",
       "contexto_biblioteca": "学習者のライブラリの情報\n以下の抜粋は、学習者が追加したPDFから来ています。\n学習者のメッセージに関係する場合は、説明や例の参考として使い、情報の出典の文書を示してください。\n関係がない場合は無視して、いつも通りに答えてください。",
       "relacionados": "ライブラリの関連概念: ",
-      "memoria": "セッションの記憶（以前のやり取りの要約）: "
+      "memoria": "セッションの記憶（以前のやり取りの要約）: ",
+      "traduccion_ayuda": "Translate the following teacher message into {idioma}. Do not explain anything; reply only with the translation."
     }
   }
 }

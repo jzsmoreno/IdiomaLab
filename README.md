@@ -617,6 +617,21 @@ El estudiante puede escribir o hablar en español: el **mismo modelo del profeso
 - Comprobación del idioma: `LANGUAGE_CHECK_MODEL` (modelo en JSON o detección local), `LANGUAGE_CHECK_NUM_PREDICT = 40`, `LANGUAGE_CHECK_TIMEOUT = 30`.
 - Si la traducción falla (modelo ocupado, etc.), se envía el mensaje original y la clase continúa.
 
+### Traducción de la respuesta (ayuda)
+
+Después de cada respuesta se muestra su traducción al idioma del estudiante:
+
+```text
+👨‍🏫 Profesor: The present perfect connects a past action to now...
+📝 Traducción (ayuda): El present perfect conecta una acción pasada con el presente...
+```
+
+- Usa el mismo modelo y el prompt `traduccion_ayuda` de `recursos/prompts.json` (placeholder `{idioma}`).
+- **No se guarda en ningún historial**: ni en los mensajes que recibe el modelo, ni en el resumen de la sesión, ni en la memoria; solo se imprime por pantalla.
+- Tampoco se sintetiza por voz: el audio sigue siendo la respuesta original del profesor.
+- Se omite si el estudiante ya habla el idioma del profesor.
+- Desactivar con `SHOW_ANSWER_TRANSLATION = False`; límite de tokens `ANSWER_TRANSLATION_NUM_PREDICT = 300`.
+
 ### El modelo de Ollama tarda mucho en cargar
 
 Cada profesor ocupa ~4 GB de memoria. Si cambias de idioma varias veces, Ollama puede acumular modelos cargados hasta agotar la RAM y empezar a usar swap, lo que ralentiza la carga y las respuestas.
