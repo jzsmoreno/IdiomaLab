@@ -85,6 +85,14 @@ TRANSLATOR_TIMEOUT = 60  # segundos máximos para la traducción
 TRANSLATOR_NUM_PREDICT = 200  # tokens máximos de la traducción
 
 # =====================================
+# COMPROBACIÓN DEL IDIOMA
+# =====================================
+
+LANGUAGE_CHECK_MODEL = True  # comprueba el idioma con el modelo (JSON estructurado)
+LANGUAGE_CHECK_NUM_PREDICT = 40  # tokens máximos de la comprobación
+LANGUAGE_CHECK_TIMEOUT = 30  # segundos máximos de la comprobación
+
+# =====================================
 # CONFIGURACIÓN DE WHISPER
 # =====================================
 
@@ -98,6 +106,10 @@ WHISPER_MODEL_DIR = (
     / "models--mlx-community--whisper-large-v3-turbo"
     / "snapshots"
 )
+
+# None = Whisper detecta el idioma (permite hablar en español)
+# "profesor" = fuerza el idioma del profesor
+WHISPER_LANGUAGE = None
 
 # =====================================
 # DISPOSITIVOS DE AUDIO

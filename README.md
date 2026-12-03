@@ -608,9 +608,13 @@ El historial que se envía al profesor se recorta automáticamente a `MAX_HISTOR
 
 El estudiante puede escribir o hablar en español: el **mismo modelo del profesor** (qwen3.5 4B-MLX) traduce primero la instrucción a su idioma con un prompt específico por profesor (clave `traduccion` en `recursos/prompts.json`) y **solo la traducción pasa a la conversación**, de modo que el profesor responde en su idioma sin mezclas. No se descarga ni se carga ningún modelo extra.
 
-- Solo traduce **si el idioma detectado es distinto al del profesor**: la detección es local (stopwords de `recursos/stopwords.json` y alfabetos, p. ej. kana/kanji para japonés) y no consume ninguna llamada al modelo.
+- Antes de decidir, se comprueba el idioma con el **mismo modelo** en modo JSON estructurado (`format: "json"`, `LANGUAGE_CHECK_MODEL = True`): responde `{"idioma": "es"}` y solo se traduce si es distinto al del profesor.
+- Si esa comprobación falla (modelo ocupado, JSON inválido), la detección local actúa como red de seguridad: stopwords de `recursos/stopwords.json` y alfabetos (kana/kanji para japonés). Si alguna de las dos señales ve otro idioma, **se traduce igualmente**: una clasificación dudosa nunca bloquea la traducción.
+- El asistente muestra en cada turno qué idioma detecta: `🌐 Idioma del estudiante: es · profesor: en`, y después `🌐 Traducido al …` cuando traduce.
+- Whisper transcribe en **modo automático** (`WHISPER_LANGUAGE = None`), así puedes hablar en español aunque el profesor sea de otro idioma. Con `WHISPER_LANGUAGE = "profesor"` se fuerza el idioma del profesor.
 - Para desactivarla: `TRANSLATE_INSTRUCTIONS = False`.
 - Para usar otro modelo como traductor (opcional): `TRANSLATOR_MODEL = "otro-modelo"` (por defecto `""` = mismo modelo del profesor).
+- Comprobación del idioma: `LANGUAGE_CHECK_MODEL` (modelo en JSON o detección local), `LANGUAGE_CHECK_NUM_PREDICT = 40`, `LANGUAGE_CHECK_TIMEOUT = 30`.
 - Si la traducción falla (modelo ocupado, etc.), se envía el mensaje original y la clase continúa.
 
 ### El modelo de Ollama tarda mucho en cargar

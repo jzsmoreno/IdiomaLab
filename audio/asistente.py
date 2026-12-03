@@ -51,6 +51,10 @@ from config import (
     TRANSLATOR_MODEL,
     TRANSLATOR_TIMEOUT,
     TRANSLATOR_NUM_PREDICT,
+    LANGUAGE_CHECK_MODEL,
+    LANGUAGE_CHECK_NUM_PREDICT,
+    LANGUAGE_CHECK_TIMEOUT,
+    WHISPER_LANGUAGE,
     INPUT_DEVICE_NAME,
     OUTPUT_DEVICE_NAME,
 )
@@ -533,6 +537,93 @@ def _load_stopwords_by_language():
 
 STOPWORDS_BY_LANGUAGE = _load_stopwords_by_language()
 
+# Prompt del paso de comprobación: el modelo responde solo JSON
+LANGUAGE_CHECK_SYSTEM = (
+    "You identify the language of a learner's message. Reply only with JSON, "
+    'for example {"idioma": "es"}. Allowed values: "es", "en", "de", "ja", '
+    '"otro". Use "otro" for any other language.'
+)
+
+# Variantes que puede devolver el modelo, normalizadas a códigos
+LANGUAGE_ALIASES = {
+    "es": "es",
+    "espanol": "es",
+    "español": "es",
+    "castellano": "es",
+    "spanish": "es",
+    "en": "en",
+    "ingles": "en",
+    "inglés": "en",
+    "english": "en",
+    "de": "de",
+    "aleman": "de",
+    "alemán": "de",
+    "german": "de",
+    "deutsch": "de",
+    "ja": "ja",
+    "japones": "ja",
+    "japonés": "ja",
+    "japanese": "ja",
+    "日本語": "ja",
+    "otro": "otro",
+    "other": "otro",
+    "unknown": "otro",
+}
+
+
+def detect_language_with_model(text, model):
+    """Pide al modelo el idioma del estudiante en JSON estructurado."""
+
+    response = requests.post(
+        OLLAMA_URL,
+        json={
+            "model": model,
+            "messages": [
+                {
+                    # Neutraliza la persona del profesor para esta llamada.
+                    "role": "system",
+                    "content": LANGUAGE_CHECK_SYSTEM,
+                },
+                {
+                    "role": "user",
+                    "content": text,
+                },
+            ],
+            "stream": False,
+            "format": "json",
+            "keep_alive": OLLAMA_KEEP_ALIVE,
+            "think": OLLAMA_THINKING,
+            "options": {
+                "num_predict": LANGUAGE_CHECK_NUM_PREDICT,
+                "temperature": 0,
+            },
+        },
+        timeout=LANGUAGE_CHECK_TIMEOUT,
+    )
+
+    response.raise_for_status()
+
+    data = json.loads(response.json()["message"]["content"])
+
+    if not isinstance(data, dict):
+
+        return None
+
+    detected = ""
+
+    for key in ("idioma", "idioma_estudiante", "language"):
+
+        if key in data:
+
+            detected = str(data[key]).strip().lower()
+
+            break
+
+    # Normaliza variantes: "Español", "es-ES", "english"...
+    detected = detected.split("-")[0].strip()
+
+    return LANGUAGE_ALIASES.get(detected, detected or None)
+
 
 def detect_language(text):
     """Adivina el idioma con alfabetos y stopwords (sin llamar al modelo)."""
@@ -563,23 +654,60 @@ def detect_language(text):
     return best
 
 
-def needs_translation(text, language):
-    """True solo si el texto está claramente en otro idioma distinto al del profesor."""
+def detect_student_language(text, language):
+    """Devuelve (idioma según el modelo, idioma según la detección local)."""
+
+    detected = None
+
+    # COMPROBACIÓN CON EL MODELO (respuesta JSON estructurada)
+    if LANGUAGE_CHECK_MODEL:
+
+        try:
+
+            detected = detect_language_with_model(text, language["model"])
+
+        except Exception:
+
+            detected = None
+
+    # Red de seguridad: detección local con stopwords y alfabetos
+    return detected, detect_language(text)
+
+
+def check_student_language(text, language):
+    """Devuelve (idioma del modelo, idioma local, si necesita traducción)."""
 
     expected = LANGUAGE_KEYS.get(language.get("code", ""))
 
+    detected, local = detect_student_language(text, language)
+
     if not expected:
 
-        return True
+        needs = True
 
-    detected = detect_language(text)
+    elif (detected is not None and detected != expected) or (
+        local is not None and local != expected
+    ):
 
-    if detected is None:
+        # Si el modelo o la detección local ven otro idioma, se traduce
+        needs = True
 
-        # Sin pistas claras se traduce: si ya estaba en el idioma, vuelve igual.
-        return True
+    elif detected is None and local is None:
 
-    return detected != expected
+        # Sin ninguna pista: se traduce (si ya estaba, la traducción vuelve igual)
+        needs = True
+
+    else:
+
+        needs = False
+
+    return detected, local, needs
+
+
+def needs_translation(text, language):
+    """True si el texto del estudiante está en otro idioma que el del profesor."""
+
+    return check_student_language(text, language)[2]
 
 
 # =====================================
@@ -759,20 +887,31 @@ def compress_history(memory, messages, model):
 def ask_teacher(text, messages, model, summary="", language=None):
 
     # TRADUCIR SOLO SI EL ESTUDIANTE USA OTRO IDIOMA
-    if TRANSLATE_INSTRUCTIONS and language and needs_translation(text, language):
+    if TRANSLATE_INSTRUCTIONS and language:
 
-        try:
+        expected = LANGUAGE_KEYS.get(language.get("code", ""))
 
-            translated = translate_instruction(text, language, model)
+        detected, local, needs = check_student_language(text, language)
 
-        except Exception:
+        print(
+            f"\n🌐 Idioma del estudiante: {detected or local or 'desconocido'}"
+            f" · profesor: {expected or '?'}",
+        )
 
-            translated = None
+        if needs:
 
-        if translated and translated.strip() and translated.strip() != text.strip():
+            try:
 
-            print(f"\n🌐 Traducido al {language['name']}:", translated.strip())
-            text = translated.strip()
+                translated = translate_instruction(text, language, model)
+
+            except Exception:
+
+                translated = None
+
+            if translated and translated.strip() and translated.strip() != text.strip():
+
+                print(f"🌐 Traducido al {language['name']}:", translated.strip())
+                text = translated.strip()
 
     messages.append(
         {
@@ -932,11 +1071,18 @@ def record_audio(input_device, language):
 
 def transcribe(filename, whisper_model_path, language):
 
+    # Por defecto Whisper detecta el idioma (el estudiante puede hablar en español)
+    whisper_language = None
+
+    if WHISPER_LANGUAGE == "profesor":
+
+        whisper_language = language["whisper"]
+
     with terminal_activity("Transcribiendo tu audio con Whisper..."):
         result = mlx_whisper.transcribe(
             str(filename),
             path_or_hf_repo=str(whisper_model_path),
-            language=language["whisper"],
+            language=whisper_language,
             task="transcribe",
             verbose=None,
         )
@@ -1004,7 +1150,10 @@ def show_configuration(
 
     print("\nIdioma:", language["name"])
     print("Modelo IA:", language["model"])
-    print("Whisper:", language["whisper"])
+    print(
+        "Whisper:",
+        language["whisper"] if WHISPER_LANGUAGE == "profesor" else "detección automática",
+    )
     print("Voz Piper:", language["voice"])
     print("Modelo Whisper:", whisper_model_path.name)
     print("Timeout Ollama:", f"{OLLAMA_TIMEOUT} s")
@@ -1016,6 +1165,10 @@ def show_configuration(
         print(
             "Traducción de instrucciones:",
             (TRANSLATOR_MODEL or "mismo modelo del profesor") + " (solo si el idioma cambia)",
+        )
+        print(
+            "Comprobación del idioma:",
+            "modelo en JSON" if LANGUAGE_CHECK_MODEL else "detección local",
         )
     else:
         print("Traducción de instrucciones: desactivada")
