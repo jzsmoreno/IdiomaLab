@@ -57,6 +57,7 @@ from config import (
     LANGUAGE_CHECK_TIMEOUT,
     SHOW_ANSWER_TRANSLATION,
     ANSWER_TRANSLATION_NUM_PREDICT,
+    STUDENT_LANGUAGE,
     PRONUNCIATION_SLOW_SCALE,
     WHISPER_LANGUAGE,
     INPUT_DEVICE_NAME,
@@ -166,6 +167,77 @@ def select_language():
             print(f"\nIdioma seleccionado: {selected['name']}")
 
             return selected
+
+        print("\nOpción no válida. Inténtalo nuevamente.")
+
+
+# =====================================
+# SELECCIÓN DEL IDIOMA DE TRADUCCIÓN
+# =====================================
+
+# Código de idioma del estudiante -> nombre que se muestra en pantalla
+TRANSLATION_LANGUAGES = {
+    "1": ("es", "Español"),
+    "2": ("en", "English"),
+    "3": ("de", "Deutsch"),
+    "4": ("ja", "日本語"),
+}
+
+TRANSLATION_NAMES = {code: label for code, label in TRANSLATION_LANGUAGES.values()}
+
+
+def select_translation_language():
+    """Idioma al que se traducen las respuestas del profesor.
+
+    Devuelve el código del idioma del estudiante ("es", "en", "de", "ja") o
+    None si se deja en automático (se detecta el idioma de cada mensaje).
+    """
+
+    if STUDENT_LANGUAGE:
+
+        code = STUDENT_LANGUAGE
+
+        if code not in TRANSLATION_NAMES:
+
+            print(
+                f"\nAviso: STUDENT_LANGUAGE = {code!r} no es un idioma válido "
+                '("es", "en", "de", "ja"). Se usará la detección automática.'
+            )
+
+            return None
+
+        print("\n📝 Idioma de traducción (config.py): " f"{TRANSLATION_NAMES.get(code, code)}")
+
+        return code
+
+    print("\n" + "=" * 45)
+    print("📝 IDIOMA DE TRADUCCIÓN")
+    print("=" * 45)
+
+    print("\n¿A qué idioma quieres que se traduzcan las respuestas del profesor?\n")
+
+    for option, (_, label) in TRANSLATION_LANGUAGES.items():
+        print(f"{option}. {label}")
+
+    print("\n0. Automático (detectar el idioma de cada mensaje)")
+
+    while True:
+
+        option = input("\nSelecciona una opción [0]: ").strip()
+
+        if not option or option == "0":
+
+            print("\nTraducción: automática " "(se detecta el idioma de cada mensaje).")
+
+            return None
+
+        if option in TRANSLATION_LANGUAGES:
+
+            code, label = TRANSLATION_LANGUAGES[option]
+
+            print(f"\nTraducción al {label}.")
+
+            return code
 
         print("\nOpción no válida. Inténtalo nuevamente.")
 
@@ -773,6 +845,22 @@ def translate_instruction(text, language, model):
     return response.json()["message"]["content"].strip()
 
 
+def answer_translation_language(student_language, info=None):
+    """Idioma al que se traduce la respuesta del profesor.
+
+    Si el estudiante fijó un idioma al iniciar, se usa ese; si no, el detectado
+    en el turno (modelo o detección local).
+    """
+
+    if student_language:
+
+        return student_language
+
+    info = info or {}
+
+    return info.get("detected") or info.get("local")
+
+
 def show_answer_translation(answer, language, model, student_language):
     """Muestra la respuesta traducida al idioma del estudiante (solo ayuda).
 
@@ -1236,6 +1324,7 @@ def show_configuration(
     devices,
     input_device,
     output_device,
+    student_language=None,
 ):
 
     print("\n" + "=" * 45)
@@ -1264,10 +1353,20 @@ def show_configuration(
             "Comprobación del idioma:",
             "modelo en JSON" if LANGUAGE_CHECK_MODEL else "detección local",
         )
-        print(
-            "Traducción de la respuesta:",
-            "visible (no se guarda)" if SHOW_ANSWER_TRANSLATION else "desactivada",
-        )
+        if not SHOW_ANSWER_TRANSLATION:
+
+            print("Traducción de la respuesta:", "desactivada")
+
+        elif student_language:
+
+            print(
+                "Traducción de la respuesta:",
+                "al " + TRANSLATION_NAMES.get(student_language, student_language) + " (fijado)",
+            )
+
+        else:
+
+            print("Traducción de la respuesta:", "visible (no se guarda)")
     else:
         print("Traducción de instrucciones: desactivada")
 
@@ -1877,6 +1976,9 @@ def main():
     model = language["model"]
     voice = language["voice_path"]
 
+    # Idioma al que se traducen las respuestas del profesor (None = automático)
+    student_language = select_translation_language()
+
     # Comprobar voz
     check_voice(language)
 
@@ -1893,6 +1995,7 @@ def main():
         devices,
         input_device,
         output_device,
+        student_language,
     )
 
     # Comprobar Ollama
@@ -2047,7 +2150,7 @@ def main():
                 answer,
                 language,
                 model,
-                turn.get("detected") or turn.get("local"),
+                answer_translation_language(student_language, turn),
             )
 
             speak(

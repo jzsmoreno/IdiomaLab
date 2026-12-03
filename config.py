@@ -105,6 +105,10 @@ PRONUNCIATION_SLOW_SCALE = 1.4  # --length-scale de Piper (más alto = más lent
 SHOW_ANSWER_TRANSLATION = True  # muestra la respuesta traducida (no se guarda)
 ANSWER_TRANSLATION_NUM_PREDICT = 300  # tokens máximos de la traducción de ayuda
 
+# Idioma al que se traducen las respuestas del profesor: "es", "en", "de" o "ja".
+# None = se pregunta al iniciar (opción «Automático» = detectar en cada mensaje).
+STUDENT_LANGUAGE = None
+
 # =====================================
 # CONFIGURACIÓN DE WHISPER
 # =====================================

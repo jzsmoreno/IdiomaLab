@@ -388,6 +388,33 @@ El asistente utilizará automáticamente el modelo de Ollama, el idioma de Whisp
 
 El profesor responde siempre en su idioma, aunque el estudiante escriba o hable en español: si es necesario, el mismo modelo traduce primero la instrucción (ver «Traducción de instrucciones» en la solución de problemas).
 
+### Idioma de traducción
+
+Después de elegir el idioma que practicas, el asistente pregunta a qué idioma deben traducirse las respuestas del profesor (tu idioma como estudiante):
+
+```text
+=============================================
+📝 IDIOMA DE TRADUCCIÓN
+=============================================
+
+¿A qué idioma quieres que se traduzcan las respuestas del profesor?
+
+1. Español
+2. English
+3. Deutsch
+4. 日本語
+
+0. Automático (detectar el idioma de cada mensaje)
+
+Selecciona una opción [0]:
+```
+
+- **`0` o ENTER**: se mantiene el comportamiento anterior: el idioma se detecta en cada mensaje (modelo en JSON + stopwords).
+- **Opción fijada**: solo cambia **la traducción de la respuesta del profesor** (`📝 Traducción (ayuda)`), que se hace siempre a ese idioma aunque la detección del turno diga otra cosa. **No afecta a tus mensajes**: se siguen traduciendo al idioma del profesor según la detección de siempre.
+- Si fijas el mismo idioma que el profesor (por ejemplo, English con el profesor de inglés), no se muestra traducción de ayuda.
+- Se puede fijar de antemano en `config.py` con `STUDENT_LANGUAGE = "es"` (`"es"`, `"en"`, `"de"`, `"ja"`; `None` = preguntar al iniciar).
+- La selección se refleja al arrancar: `Traducción de la respuesta: al Español (fijado)` o `Traducción de la respuesta: visible (no se guarda)` en automático.
+
 ## 🎙️ Comandos del asistente
 
 Los comandos se ejecutan al instante: no se envían al profesor.
@@ -647,6 +674,7 @@ El estudiante puede escribir o hablar en español: el **mismo modelo del profeso
 - Antes de decidir, se comprueba el idioma con el **mismo modelo** en modo JSON estructurado (`format: "json"`, `LANGUAGE_CHECK_MODEL = True`): responde `{"idioma": "es"}` y solo se traduce si es distinto al del profesor.
 - Si esa comprobación falla (modelo ocupado, JSON inválido), la detección local actúa como red de seguridad: stopwords de `recursos/stopwords.json` y alfabetos (kana/kanji para japonés). Si alguna de las dos señales ve otro idioma, **se traduce igualmente**: una clasificación dudosa nunca bloquea la traducción.
 - El asistente muestra en cada turno qué idioma detecta: `🌐 Idioma del estudiante: es · profesor: en`, y después `🌐 Traducido al …` cuando traduce.
+- La selección del idioma de traducción de la ayuda (`📝 IDIOMA DE TRADUCCIÓN`) no interviene aquí: el mensaje del alumno se traduce al idioma del profesor según el idioma detectado, como siempre.
 - Whisper transcribe en **modo automático** (`WHISPER_LANGUAGE = None`), así puedes hablar en español aunque el profesor sea de otro idioma. Con `WHISPER_LANGUAGE = "profesor"` se fuerza el idioma del profesor.
 - Para desactivarla: `TRANSLATE_INSTRUCTIONS = False`.
 - Para usar otro modelo como traductor (opcional): `TRANSLATOR_MODEL = "otro-modelo"` (por defecto `""` = mismo modelo del profesor).
@@ -663,6 +691,7 @@ Después de cada respuesta se muestra su traducción al idioma del estudiante:
 ```
 
 - Usa el mismo modelo y el prompt `traduccion_ayuda` de `recursos/prompts.json` (placeholder `{idioma}`).
+- El idioma destino es el que fijaste al iniciar; si elegiste «Automático» se usa el detectado en el turno. Con `STUDENT_LANGUAGE` en `config.py` queda fijado sin preguntar.
 - **No se guarda en ningún historial**: ni en los mensajes que recibe el modelo, ni en el resumen de la sesión, ni en la memoria; solo se imprime por pantalla.
 - Tampoco se sintetiza por voz: el audio sigue siendo la respuesta original del profesor.
 - Se omite si el estudiante ya habla el idioma del profesor.
