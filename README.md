@@ -420,11 +420,11 @@ Los diálogos guardados en la sesión se pueden escuchar con la voz del profesor
 
 ```text
 dialogos
-  DIÁLOGOS DE LA SESIÓN (usa «escuchar <n>» o «escuchar lento <n>»):
-    1. Tú: Hello, explain the present perfect.
-    2. Profesor: The present perfect connects past and now.
+  DIÁLOGOS DE LA SESIÓN (escribe el número, «escuchar <n>» o «lento <n>»):
+    [1] Tú: Hello, explain the present perfect.
+    [2] Profesor: The present perfect connects past and now.
 
-escuchar 2          → reproduce la respuesta del profesor
+escuchar 2          → reproduce la respuesta del profesor («🔊 [2] Profesor: …»)
 escuchar lento 2    → la misma frase, más despacio (--length-scale)
 2                   → atajo: reproduce el diálogo 2
 lento 2             → atajo: reproduce el diálogo 2 despacio
@@ -434,6 +434,7 @@ lento present perfect              → atajo del anterior
 ```
 
 - Solo habla: no envía nada al profesor, no gasta tokens y no modifica el historial.
+- Los mensajes de la conversación se numeran en pantalla (`[1]`, `[2]`, …): escribe ese número para volver a oírlo, sin necesidad de ejecutar `dialogos`.
 - Los textos que escuchas son los que están en la conversación, es decir, ya en el idioma del profesor (tu frase traducida cuando hiciste la pregunta en español).
 - La velocidad del modo lento se ajusta con `PRONUNCIATION_SLOW_SCALE` en `config.py` (más alto = más lento; 1.4 por defecto).
 
@@ -657,7 +658,7 @@ El estudiante puede escribir o hablar en español: el **mismo modelo del profeso
 Después de cada respuesta se muestra su traducción al idioma del estudiante:
 
 ```text
-👨‍🏫 Profesor: The present perfect connects a past action to now...
+[2] 👨‍🏫 Profesor: The present perfect connects a past action to now...
 📝 Traducción (ayuda): El present perfect conecta una acción pasada con el presente...
 ```
 

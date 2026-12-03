@@ -1482,6 +1482,14 @@ def last_teacher_message(messages):
     return ""
 
 
+def format_message(index, role, text):
+
+    icon = "🗣️" if role == "user" else "👨‍🏫"
+    who = "Tú" if role == "user" else "Profesor"
+
+    return f"[{index}] {icon} {who}: {text}"
+
+
 def show_dialogue(messages, limit=20):
 
     if not messages:
@@ -1491,7 +1499,7 @@ def show_dialogue(messages, limit=20):
 
     start = max(0, len(messages) - limit)
 
-    print("\nDIÁLOGOS DE LA SESIÓN (usa «escuchar <n>» o «escuchar lento <n>»):")
+    print("\nDIÁLOGOS DE LA SESIÓN (escribe el número, «escuchar <n>» o «lento <n>»):")
 
     for index in range(start, len(messages)):
 
@@ -1499,7 +1507,7 @@ def show_dialogue(messages, limit=20):
         who = "Tú" if message.get("role") == "user" else "Profesor"
         text = " ".join((message.get("content") or "").split())
 
-        print(f"  {index + 1}. {who}: {text[:120]}")
+        print(f"  [{index + 1}] {who}: {text[:120]}")
 
     if start > 0:
 
@@ -1528,7 +1536,7 @@ def play_dialogue(index, messages, voice, output_device, slow=False):
 
     who = "Tú" if message.get("role") == "user" else "Profesor"
 
-    print(f"\n🔊 {who}:", text)
+    print(f"\n🔊 [{index}] {who}:", text)
     speak(text, voice, output_device, slow=slow)
 
     return True
@@ -1981,6 +1989,8 @@ def main():
 
             text = command
 
+            print("\n" + format_message(len(messages) + 1, "user", text))
+
         else:
 
             try:
@@ -1999,7 +2009,7 @@ def main():
                     language,
                 )
 
-                print("\n🗣️ Tú:", text)
+                print("\n" + format_message(len(messages) + 1, "user", text))
 
                 if not text:
 
@@ -2030,7 +2040,7 @@ def main():
                 turn,
             )
 
-            print("\n👨‍🏫 Profesor:", answer)
+            print("\n" + format_message(len(messages), "assistant", answer))
 
             # Ayuda: traducción de la respuesta (solo se muestra, no se guarda)
             show_answer_translation(
