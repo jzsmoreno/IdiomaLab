@@ -41,6 +41,9 @@ from config import (
     OLLAMA_THINKING,
     OLLAMA_UNLOAD_OTHERS,
     MAX_HISTORY_CHARS,
+    MAX_HISTORY_DIALOGS,
+    SUMMARY_MAX_CHARS,
+    SUMMARY_NUM_PREDICT,
     INPUT_DEVICE_NAME,
     OUTPUT_DEVICE_NAME,
 )
@@ -54,6 +57,7 @@ from conocimiento import (
     enable,
     export_graph,
     graph_summary,
+    get_prompt,
     is_enabled,
     list_pdfs,
     load_graph,
@@ -536,7 +540,98 @@ def trim_history(messages, budget):
     return kept
 
 
-def ask_teacher(text, messages, model):
+def _total_chars(messages):
+
+    return sum(len(message.get("content", "")) for message in messages)
+
+
+def summarize_history(model, previous_summary, old_messages):
+
+    transcript = "\n".join(
+        f"{message['role']}: {message.get('content', '')[:600]}" for message in old_messages
+    )
+
+    prompt = get_prompt(
+        model,
+        "resumen",
+        "Resume en español, en tercera persona y en máximo 150 palabras, lo "
+        "esencial de esta conversación de una clase de idiomas: temas tratados, "
+        "errores del estudiante, vocabulario aprendido y objetivos pendientes. "
+        "Conserva la información útil para continuar la clase.",
+    )
+
+    if previous_summary:
+        prompt += "\n\n" + previous_summary + "\n\n"
+
+    prompt += "\n\nConversación:\n" + transcript
+
+    response = requests.post(
+        OLLAMA_URL,
+        json={
+            "model": model,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": prompt,
+                }
+            ],
+            "stream": False,
+            "keep_alive": OLLAMA_KEEP_ALIVE,
+            "think": OLLAMA_THINKING,
+            "options": {"num_predict": SUMMARY_NUM_PREDICT},
+        },
+        timeout=OLLAMA_TIMEOUT,
+    )
+
+    response.raise_for_status()
+
+    summary = response.json()["message"]["content"].strip()
+
+    return summary[:SUMMARY_MAX_CHARS]
+
+
+def compress_history(memory, messages, model):
+    """Resume los turnos antiguos para conservar la memoria de la sesión.
+
+    Mantiene como máximo MAX_HISTORY_DIALOGS diálogos; al superar el límite,
+    los turnos más antiguos se resumen y se conservan en memory["summary"].
+    """
+
+    if len(messages) <= MAX_HISTORY_DIALOGS * 2 and _total_chars(messages) <= MAX_HISTORY_CHARS:
+
+        return False
+
+    keep = 20
+    cut = len(messages) - keep
+
+    if cut <= 0:
+        return False
+
+    old_messages = messages[:cut]
+
+    try:
+
+        with terminal_activity("Resumiendo la conversación para recordarla..."):
+            summary = summarize_history(
+                model,
+                memory.get("summary", ""),
+                old_messages,
+            )
+
+    except Exception:
+
+        return False
+
+    if not summary:
+        return False
+
+    del messages[:cut]
+    memory["summary"] = summary
+
+    return True
+
+
+def ask_teacher(text, messages, model, summary=""):
 
     messages.append(
         {
@@ -548,13 +643,26 @@ def ask_teacher(text, messages, model):
     # CONSULTAR LA BIBLIOTECA
     # El contexto se envía a Ollama pero no se guarda en el historial
     try:
-        context = build_context(text)
+        context = build_context(text, model)
     except Exception as e:
         context = None
         print(f"\nAviso: biblioteca no disponible ({e})")
 
+    parts = []
+
+    if summary:
+        label = get_prompt(
+            model,
+            "memoria",
+            "MEMORIA DE LA SESIÓN (resumen de turnos anteriores): ",
+        )
+        parts.append(label + summary)
+
     if context:
-        content = context + "\n\n---\n\nMensaje del estudiante: " + text
+        parts.append(context)
+
+    if parts:
+        content = "\n\n".join(parts) + "\n\n---\n\nMensaje del estudiante: " + text
     else:
         content = messages[-1]["content"]
 
@@ -761,6 +869,7 @@ def show_configuration(
     print("Timeout Ollama:", f"{OLLAMA_TIMEOUT} s")
     print("Liberación por inactividad:", OLLAMA_KEEP_ALIVE)
     print("Razonamiento del modelo:", "activado" if OLLAMA_THINKING else "desactivado")
+    print("Memoria de la sesión:", f"{MAX_HISTORY_DIALOGS} diálogos")
 
     if OLLAMA_NUM_PREDICT:
         print("Máx. tokens respuesta:", OLLAMA_NUM_PREDICT)
@@ -1110,6 +1219,9 @@ def main():
     # Historial independiente de la sesión
     messages = []
 
+    # Memoria de la sesión: resumen de los turnos antiguos
+    memory = {"summary": ""}
+
     show_commands()
 
     while True:
@@ -1127,6 +1239,7 @@ def main():
         if action == "reiniciar":
 
             messages.clear()
+            memory["summary"] = ""
 
             print("Conversación reiniciada.")
 
@@ -1195,6 +1308,7 @@ def main():
                 text,
                 messages,
                 model,
+                memory["summary"],
             )
 
             print("\n👨‍🏫 Profesor:", answer)
@@ -1204,6 +1318,9 @@ def main():
                 voice,
                 output_device,
             )
+
+            # Conservar la memoria de la sesión (resume turnos antiguos si hace falta)
+            compress_history(memory, messages, model)
 
         except Exception as e:
 

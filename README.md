@@ -63,7 +63,8 @@ IdiomaLab/
 ├── conocimientos/       ← PDFs del estudiante (ignorados por git)
 │
 ├── recursos/
-│   └── stopwords.json   ← palabras vacías del grafo (es · en · de)
+│   ├── stopwords.json   ← palabras vacías del grafo (es · en · de)
+│   └── prompts.json     ← prompts internos por profesor (resumen, biblioteca…)
 │
 ├── models/
 │   ├── Modelfile.aleman
@@ -86,7 +87,7 @@ IdiomaLab/
     └── ja_JP-hi_fi_captain-medium.onnx.json
 ```
 
-Solo los scripts (`config.py`, `conocimiento.py`, `install.sh`, `audio/*.py`), los recursos (`recursos/stopwords.json`), los Modelfiles y los archivos de configuración del proyecto están versionados en el repositorio. El entorno virtual, las voces de Piper, los PDFs de la biblioteca (`conocimientos/*.pdf`), los archivos de audio generados y el `ollama.log` están excluidos mediante `.gitignore`.
+Solo los scripts (`config.py`, `conocimiento.py`, `install.sh`, `audio/*.py`), los recursos (`recursos/stopwords.json`, `recursos/prompts.json`), los Modelfiles y los archivos de configuración del proyecto están versionados en el repositorio. El entorno virtual, las voces de Piper, los PDFs de la biblioteca (`conocimientos/*.pdf`), los archivos de audio generados y el `ollama.log` están excluidos mediante `.gitignore`.
 
 Los modelos descargados de Whisper se almacenan en la caché local de Hugging Face:
 
@@ -285,6 +286,8 @@ Permite configurar:
 - Liberación del modelo por inactividad (`OLLAMA_KEEP_ALIVE = "5m"`).
 - Longitud máxima de respuesta (`OLLAMA_NUM_PREDICT = 250`, respuestas cortas).
 - Razonamiento del modelo (`OLLAMA_THINKING = False`, respuestas más rápidas).
+- Memoria de la sesión (`MAX_HISTORY_DIALOGS = 50`; los turnos antiguos se resumen).
+- Prompts internos por profesor (`recursos/prompts.json`: resumen de sesión, contexto de biblioteca, etiquetas), para no mezclar idiomas.
 - Dispositivos de entrada y salida de audio.
 - Repositorio y ruta local del modelo de Whisper.
 
@@ -385,6 +388,10 @@ El asistente utilizará automáticamente el modelo de Ollama, el idioma de Whisp
 ## 🎙️ Comandos del asistente
 
 Los comandos se ejecutan al instante: no se envían al profesor.
+
+### Memoria de la sesión
+
+El asistente recuerda hasta 50 diálogos por sesión (`MAX_HISTORY_DIALOGS`). Cuando la conversación supera el presupuesto de contexto (`MAX_HISTORY_CHARS`), los turnos más antiguos se resumen automáticamente en español y ese resumen se envía al profesor como memoria, sin contaminar el historial. El comando `reiniciar` borra también la memoria.
 
 | Comando | Función |
 |---|---|

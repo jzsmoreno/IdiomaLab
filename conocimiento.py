@@ -23,6 +23,7 @@ from config import (
     KNOWLEDGE_DIR,
     KNOWLEDGE_ENABLED,
     KNOWLEDGE_STATE_FILE,
+    PROMPTS_FILE,
     STOPWORDS_FILE,
 )
 
@@ -69,6 +70,32 @@ if not STOPWORDS_FILE.exists():
 
 # Palabras vacías que no forman parte del grafo
 STOPWORDS = _load_stopwords(STOPWORDS_FILE)
+
+
+def _load_prompts(path):
+
+    if not path.exists():
+        return {}
+
+    try:
+
+        data = json.loads(path.read_text(encoding="utf-8"))
+
+    except Exception:
+        return {}
+
+    return data.get("idiomas", {})
+
+
+PROMPTS = _load_prompts(PROMPTS_FILE)
+
+
+def get_prompt(model, key, default=""):
+
+    entries = PROMPTS.get(model, {})
+    value = entries.get(key)
+
+    return value if value else default
 
 
 # =====================================
@@ -138,6 +165,9 @@ CONTEXT_HEADER = (
     "procede la información.\n"
     "Si no aportan nada relevante, ignóralos y responde con normalidad."
 )
+
+# Etiqueta de los conceptos relacionados (se sobreescribe por idioma en prompts.json)
+RELATED_LABEL = "Conceptos relacionados en la biblioteca: "
 
 # Grafo de conocimiento en memoria (se reconstruye si cambian los documentos)
 graph_nodes = {}
@@ -810,7 +840,7 @@ def search(query, limit=CONTEXT_RESULTS):
 # =====================================
 
 
-def build_context(query):
+def build_context(query, model=None):
 
     if not is_enabled():
         return None
@@ -836,10 +866,11 @@ def build_context(query):
     if not blocks:
         return None
 
-    header = CONTEXT_HEADER
+    header = get_prompt(model, "contexto_biblioteca", CONTEXT_HEADER)
 
     if ranked["related"]:
-        header += "\nConceptos relacionados en la biblioteca: " + ", ".join(ranked["related"])
+        label = get_prompt(model, "relacionados", RELATED_LABEL)
+        header += "\n" + label + ", ".join(ranked["related"])
 
     return header + "\n\n" + "\n\n".join(blocks)
 
