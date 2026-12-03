@@ -71,9 +71,18 @@ OLLAMA_NUM_PREDICT = 250  # respuestas cortas (0 = sin límite)
 OLLAMA_THINKING = False  # desactiva el razonamiento del modelo (respuestas más rápidas)
 OLLAMA_TIMEOUT = 600  # segundos máximos de espera por una respuesta completa
 MAX_HISTORY_CHARS = 6000  # presupuesto de caracteres del historial enviado a Ollama
-MAX_HISTORY_DIALOGS = 50  # diálogos recordados por sesión antes de resumir
+MAX_HISTORY_DIALOGS = 150  # diálogos recordados por sesión antes de resumir
 SUMMARY_MAX_CHARS = 1200  # tamaño máximo del resumen de la sesión
 SUMMARY_NUM_PREDICT = 220  # tokens máximos al generar el resumen
+
+# =====================================
+# TRADUCCIÓN DE INSTRUCCIONES
+# =====================================
+
+TRANSLATE_INSTRUCTIONS = True  # traduce al idioma del profesor con el mismo modelo
+TRANSLATOR_MODEL = ""  # vacío = usa el mismo modelo del profesor
+TRANSLATOR_TIMEOUT = 60  # segundos máximos para la traducción
+TRANSLATOR_NUM_PREDICT = 200  # tokens máximos de la traducción
 
 # =====================================
 # CONFIGURACIÓN DE WHISPER

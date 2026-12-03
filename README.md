@@ -287,7 +287,8 @@ Permite configurar:
 - Longitud máxima de respuesta (`OLLAMA_NUM_PREDICT = 250`, respuestas cortas).
 - Razonamiento del modelo (`OLLAMA_THINKING = False`, respuestas más rápidas).
 - Memoria de la sesión (`MAX_HISTORY_DIALOGS = 50`; los turnos antiguos se resumen).
-- Prompts internos por profesor (`recursos/prompts.json`: resumen de sesión, contexto de biblioteca, etiquetas), para no mezclar idiomas.
+- Prompts internos por profesor (`recursos/prompts.json`: resumen de sesión, traducción, contexto de biblioteca, etiquetas), para no mezclar idiomas.
+- Traducción de instrucciones con el **mismo modelo del profesor** (`TRANSLATE_INSTRUCTIONS = True`; sin modelos extra).
 - Dispositivos de entrada y salida de audio.
 - Repositorio y ruta local del modelo de Whisper.
 
@@ -384,6 +385,8 @@ Selecciona una opción:
 ```
 
 El asistente utilizará automáticamente el modelo de Ollama, el idioma de Whisper y la voz de Piper correspondientes a la selección.
+
+El profesor responde siempre en su idioma, aunque el estudiante escriba o hable en español: si es necesario, el mismo modelo traduce primero la instrucción (ver «Traducción de instrucciones» en la solución de problemas).
 
 ## 🎙️ Comandos del asistente
 
@@ -600,6 +603,15 @@ Opciones, de menor a mayor impacto:
    ```
 
 El historial que se envía al profesor se recorta automáticamente a `MAX_HISTORY_CHARS` caracteres (`config.py`) para no desbordar `num_ctx`.
+
+### Traducción de instrucciones (mismo modelo)
+
+El estudiante puede escribir o hablar en español: el **mismo modelo del profesor** (qwen3.5 4B-MLX) traduce primero la instrucción a su idioma con un prompt específico por profesor (clave `traduccion` en `recursos/prompts.json`) y **solo la traducción pasa a la conversación**, de modo que el profesor responde en su idioma sin mezclas. No se descarga ni se carga ningún modelo extra.
+
+- Solo traduce **si el idioma detectado es distinto al del profesor**: la detección es local (stopwords de `recursos/stopwords.json` y alfabetos, p. ej. kana/kanji para japonés) y no consume ninguna llamada al modelo.
+- Para desactivarla: `TRANSLATE_INSTRUCTIONS = False`.
+- Para usar otro modelo como traductor (opcional): `TRANSLATOR_MODEL = "otro-modelo"` (por defecto `""` = mismo modelo del profesor).
+- Si la traducción falla (modelo ocupado, etc.), se envía el mensaje original y la clase continúa.
 
 ### El modelo de Ollama tarda mucho en cargar
 

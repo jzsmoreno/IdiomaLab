@@ -1,4 +1,6 @@
+import json
 import logging
+import re
 import shutil
 import subprocess
 import sys
@@ -44,6 +46,11 @@ from config import (
     MAX_HISTORY_DIALOGS,
     SUMMARY_MAX_CHARS,
     SUMMARY_NUM_PREDICT,
+    STOPWORDS_FILE,
+    TRANSLATE_INSTRUCTIONS,
+    TRANSLATOR_MODEL,
+    TRANSLATOR_TIMEOUT,
+    TRANSLATOR_NUM_PREDICT,
     INPUT_DEVICE_NAME,
     OUTPUT_DEVICE_NAME,
 )
@@ -504,8 +511,126 @@ def warmup_ollama(language):
 
 
 # =====================================
-# CONEXIÓN CON OLLAMA
+# IDIOMA DEL TEXTO (SIN MODELO)
 # =====================================
+
+LANGUAGE_KEYS = {
+    "German": "de",
+    "English": "en",
+    "Japanese": "ja",
+}
+
+
+def _load_stopwords_by_language():
+
+    data = json.loads(STOPWORDS_FILE.read_text(encoding="utf-8"))
+
+    return {
+        code: {str(word).lower() for word in words}
+        for code, words in data.get("idiomas", {}).items()
+    }
+
+
+STOPWORDS_BY_LANGUAGE = _load_stopwords_by_language()
+
+
+def detect_language(text):
+    """Adivina el idioma con alfabetos y stopwords (sin llamar al modelo)."""
+
+    # Japonés: los kana (y los kanji) son inconfundibles
+    if any("\u3040" <= char <= "\u30ff" or "\u4e00" <= char <= "\u9fff" for char in text):
+
+        return "ja"
+
+    words = re.findall(r"[^\W\d_]+", text.lower())
+
+    scores = {
+        code: sum(1 for word in words if word in stopwords)
+        for code, stopwords in STOPWORDS_BY_LANGUAGE.items()
+    }
+
+    if not scores:
+
+        return None
+
+    best = max(scores, key=scores.get)
+
+    # Sin pistas o empate: no se puede decidir con seguridad
+    if scores[best] == 0 or list(scores.values()).count(scores[best]) > 1:
+
+        return None
+
+    return best
+
+
+def needs_translation(text, language):
+    """True solo si el texto está claramente en otro idioma distinto al del profesor."""
+
+    expected = LANGUAGE_KEYS.get(language.get("code", ""))
+
+    if not expected:
+
+        return True
+
+    detected = detect_language(text)
+
+    if detected is None:
+
+        # Sin pistas claras se traduce: si ya estaba en el idioma, vuelve igual.
+        return True
+
+    return detected != expected
+
+
+# =====================================
+# TRADUCCIÓN DE INSTRUCCIONES
+# =====================================
+
+
+def translate_instruction(text, language, model):
+    """Traduce la instrucción al idioma del profesor (mismo modelo)."""
+
+    translator_model = TRANSLATOR_MODEL or model
+
+    prompt = get_prompt(
+        language["model"],
+        "traduccion",
+        f"Traduce al {language['name'].lower()} el siguiente mensaje de un "
+        "estudiante. Si ya está en ese idioma, devuélvelo sin cambios. No "
+        "expliques nada; responde solo con la traducción.",
+    )
+
+    response = requests.post(
+        OLLAMA_URL,
+        json={
+            "model": translator_model,
+            "messages": [
+                {
+                    # Neutraliza la persona del profesor para esta llamada.
+                    "role": "system",
+                    "content": (
+                        "You are a precise translator. Reply only with the "
+                        "translation, without comments or explanations. Keep "
+                        "proper nouns and grammar terms (for example "
+                        "'present perfect') in the original language."
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": prompt + "\n\n" + text,
+                },
+            ],
+            "stream": False,
+            "keep_alive": OLLAMA_KEEP_ALIVE,
+            "think": OLLAMA_THINKING,
+            "options": {"num_predict": TRANSLATOR_NUM_PREDICT},
+        },
+        timeout=TRANSLATOR_TIMEOUT,
+    )
+
+    response.raise_for_status()
+
+    return response.json()["message"]["content"].strip()
 
 
 # =====================================
@@ -631,7 +756,23 @@ def compress_history(memory, messages, model):
     return True
 
 
-def ask_teacher(text, messages, model, summary=""):
+def ask_teacher(text, messages, model, summary="", language=None):
+
+    # TRADUCIR SOLO SI EL ESTUDIANTE USA OTRO IDIOMA
+    if TRANSLATE_INSTRUCTIONS and language and needs_translation(text, language):
+
+        try:
+
+            translated = translate_instruction(text, language, model)
+
+        except Exception:
+
+            translated = None
+
+        if translated and translated.strip() and translated.strip() != text.strip():
+
+            print(f"\n🌐 Traducido al {language['name']}:", translated.strip())
+            text = translated.strip()
 
     messages.append(
         {
@@ -870,6 +1011,14 @@ def show_configuration(
     print("Liberación por inactividad:", OLLAMA_KEEP_ALIVE)
     print("Razonamiento del modelo:", "activado" if OLLAMA_THINKING else "desactivado")
     print("Memoria de la sesión:", f"{MAX_HISTORY_DIALOGS} diálogos")
+
+    if TRANSLATE_INSTRUCTIONS:
+        print(
+            "Traducción de instrucciones:",
+            (TRANSLATOR_MODEL or "mismo modelo del profesor") + " (solo si el idioma cambia)",
+        )
+    else:
+        print("Traducción de instrucciones: desactivada")
 
     if OLLAMA_NUM_PREDICT:
         print("Máx. tokens respuesta:", OLLAMA_NUM_PREDICT)
@@ -1309,6 +1458,7 @@ def main():
                 messages,
                 model,
                 memory["summary"],
+                language,
             )
 
             print("\n👨‍🏫 Profesor:", answer)
