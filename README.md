@@ -13,7 +13,7 @@ La configuración permite seleccionar el idioma al iniciar el programa y utiliza
 - **Multilingüe:** alemán, inglés y japonés.
 - **Interacción por voz:** permite hablar mediante un micrófono y escuchar las respuestas.
 - **Reconocimiento de voz:** utiliza MLX Whisper con el modelo Whisper Large V3 Turbo.
-- **Inteligencia artificial local:** utiliza Ollama y modelos personalizados basados en Qwen3 4B.
+- **Inteligencia artificial local:** utiliza Ollama y modelos personalizados basados en Qwen3.5 4B-MLX.
 - **Síntesis de voz:** utiliza Piper con modelos ONNX específicos para cada idioma.
 - **Modos de aprendizaje:** conversación natural y corrección detallada.
 - **Configuración centralizada:** administra modelos, voces, idiomas y dispositivos desde `config.py`.
@@ -25,7 +25,7 @@ La configuración permite seleccionar el idioma al iniciar el programa y utiliza
 |---|---|
 | Python 3.12 | Lenguaje principal |
 | Ollama | Ejecución local de modelos de IA |
-| Qwen3 4B | Modelo base de los profesores |
+| Qwen3.5 4B-MLX | Modelo base de los profesores |
 | MLX | Aceleración en Apple Silicon |
 | MLX Whisper | Reconocimiento de voz |
 | Piper | Síntesis de voz |
@@ -164,7 +164,7 @@ ls -la ~/IdiomaLab
 
 ## 4. Configurar los modelos de Ollama
 
-El proyecto utiliza Qwen3 4B como modelo base para crear tres profesores personalizados.
+El proyecto utiliza Qwen3.5 4B-MLX como modelo base para crear tres profesores personalizados.
 
 | Modelo | Idioma |
 |---|---|
@@ -186,7 +186,7 @@ Cada archivo contiene las instrucciones específicas del profesor, incluyendo me
 ### Descargar el modelo base
 
 ```bash
-ollama pull qwen3:4b
+ollama pull qwen3.5:4b-mlx
 ```
 
 ### Crear los profesores personalizados
@@ -231,7 +231,7 @@ Se encarga de:
 - Descargar el modelo Whisper Large V3 Turbo en la caché de Hugging Face.
 - Descargar las voces de Piper en `voices/`.
 - Comprobar e iniciar Ollama si es necesario (el registro se guarda en `ollama.log`).
-- Descargar Qwen3 4B.
+- Descargar el modelo base Qwen3.5 4B-MLX.
 - Crear los tres profesores personalizados.
 - Verificar las dependencias instaladas y mostrar las instrucciones de arranque.
 
