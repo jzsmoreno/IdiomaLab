@@ -409,6 +409,7 @@ El asistente recuerda hasta 50 diálogos por sesión (`MAX_HISTORY_DIALOGS`). Cu
 | `repetir` · `repetir lento` | Volver a oír la última respuesta del profesor (lento = pronunciación pausada) |
 | `dialogos` | Ver la conversación numerada para elegir qué escuchar |
 | `escuchar <n>` · `escuchar lento <n>` | Oír el diálogo número `n` (el tuyo o el del profesor) |
+| `<n>` | Atajo de `escuchar <n>`: escribe solo el número del diálogo (p. ej. `2` o `lento 2`) |
 | `pronunciar <texto>` · `pronunciar lento <texto>` | Oír cómo se pronuncia un texto con la voz del profesor |
 | `reiniciar` | Borrar el historial de conversación |
 | `salir` | Finalizar el programa |
@@ -425,13 +426,23 @@ dialogos
 
 escuchar 2          → reproduce la respuesta del profesor
 escuchar lento 2    → la misma frase, más despacio (--length-scale)
+2                   → atajo: reproduce el diálogo 2
+lento 2             → atajo: reproduce el diálogo 2 despacio
 repetir             → repite la última respuesta del profesor
 pronunciar lento present perfect   → pronunciación pausada de un texto
+lento present perfect              → atajo del anterior
 ```
 
 - Solo habla: no envía nada al profesor, no gasta tokens y no modifica el historial.
 - Los textos que escuchas son los que están en la conversación, es decir, ya en el idioma del profesor (tu frase traducida cuando hiciste la pregunta en español).
 - La velocidad del modo lento se ajusta con `PRONUNCIATION_SLOW_SCALE` en `config.py` (más alto = más lento; 1.4 por defecto).
+
+### Autocompletado y sugerencias de comandos
+
+- **TAB** completa comandos y subcomandos: `escu` + TAB → `escuchar `, `biblioteca a` + TAB → `biblioteca agregar `, `repr` + TAB → `repetir `. También ofrece `lento `, `escuchar lento `, `repetir lento` y `pronunciar lento `.
+- Si escribes un comando a medias o con una errata (`ayudame`, `pronun`, `busca`, `dialogso`), el asistente responde «🤔 ¿Querías decir …?» y no envía nada al profesor.
+- Las frases normales no se interceptan: si el texto no se parece a ningún comando, se envía al profesor como siempre.
+- La ayuda (`ayuda`), el autocompletado y las sugerencias salen de una única lista (`COMMANDS` en `audio/asistente.py`), así que siempre están sincronizados.
 
 ## 📚 Biblioteca de conocimiento
 

@@ -1,3 +1,4 @@
+import difflib
 import json
 import logging
 import re
@@ -1505,20 +1506,84 @@ def show_dialogue(messages, limit=20):
         print(f"  (se muestran los últimos {limit} de {len(messages)})")
 
 
+def play_dialogue(index, messages, voice, output_device, slow=False):
+
+    if not 1 <= index <= len(messages):
+
+        print(f"\nNo existe el diálogo {index}. Usa «dialogos» para ver la lista.")
+        return True
+
+    message = messages[index - 1]
+    text = (message.get("content") or "").strip()
+
+    if not text:
+
+        print("\nEse diálogo está vacío.")
+        return True
+
+    if voice is None or output_device is None:
+
+        print("\nLa voz no está disponible.")
+        return True
+
+    who = "Tú" if message.get("role") == "user" else "Profesor"
+
+    print(f"\n🔊 {who}:", text)
+    speak(text, voice, output_device, slow=slow)
+
+    return True
+
+
+def speak_text(text, voice, output_device, slow=False):
+
+    text = (text or "").strip()
+
+    if not text:
+
+        return True
+
+    if voice is None or output_device is None:
+
+        print("\nLa voz no está disponible.")
+        return True
+
+    print("\n🔊 Pronunciación:", text)
+    speak(text, voice, output_device, slow=slow)
+
+    return True
+
+
 def handle_pronunciation(command, messages, voice, output_device):
     """Atiende los comandos de pronunciación. Devuelve True si era uno de ellos."""
 
     normalized = command.strip().lower()
 
-    first, _, rest = normalized.partition(" ")
-    rest = rest.strip()
+    if not normalized:
+
+        return False
 
     slow = False
+    slow_prefix = False
+
+    # «lento 2» o «lento present perfect»
+    if normalized.startswith("lento "):
+
+        slow = True
+        slow_prefix = True
+        normalized = normalized[len("lento") :].strip()
+
+    first, _, rest = normalized.partition(" ")
+    rest = rest.strip()
 
     if rest == "lento" or rest.startswith("lento "):
 
         slow = True
         rest = rest[len("lento") :].strip()
+
+    # Atajo numérico: «2» o «lento 2» reproducen ese diálogo
+    if first.isdigit() and not rest:
+
+        return play_dialogue(int(first), messages, voice, output_device, slow=slow)
 
     if first in ("dialogos", "diálogos", "dialogo", "diálogo") and not rest:
 
@@ -1550,14 +1615,7 @@ def handle_pronunciation(command, messages, voice, output_device):
             print("\nUso: pronunciar [lento] <texto>")
             return True
 
-        if voice is None or output_device is None:
-
-            print("\nLa voz no está disponible.")
-            return True
-
-        print("\n🔊 Pronunciación:", rest)
-        speak(rest, voice, output_device, slow=slow)
-        return True
+        return speak_text(rest, voice, output_device, slow=slow)
 
     if first == "escuchar":
 
@@ -1565,52 +1623,161 @@ def handle_pronunciation(command, messages, voice, output_device):
 
             return False
 
-        index = int(rest)
+        return play_dialogue(int(rest), messages, voice, output_device, slow=slow)
 
-        if not 1 <= index <= len(messages):
+    # «lento <texto>» sin comando: se pronuncia el texto
+    if slow_prefix:
 
-            print(f"\nNo existe el diálogo {index}. Usa «dialogos» para ver la lista.")
-            return True
-
-        message = messages[index - 1]
-        text = (message.get("content") or "").strip()
-
-        if not text:
-
-            print("\nEse diálogo está vacío.")
-            return True
-
-        if voice is None or output_device is None:
-
-            print("\nLa voz no está disponible.")
-            return True
-
-        who = "Tú" if message.get("role") == "user" else "Profesor"
-
-        print(f"\n🔊 {who}:", text)
-        speak(text, voice, output_device, slow=slow)
-        return True
+        return speak_text(normalized, voice, output_device, slow=True)
 
     return False
+
+
+# =====================================
+# COMANDOS DISPONIBLES Y AUTOCOMPLETADO
+# =====================================
+
+COMMANDS = [
+    ("ayuda", "mostrar esta lista"),
+    ("modo profesor", "corrección detallada"),
+    ("modo conversación", "conversación natural"),
+    ("biblioteca", "gestionar la biblioteca de conocimiento"),
+    ("liberar", "descargar los modelos de Ollama de la memoria"),
+    ("repetir [lento]", "oír otra vez la última respuesta del profesor"),
+    ("dialogos", "ver los diálogos de la sesión numerados"),
+    ("escuchar [lento] <n>", "oír el diálogo número n"),
+    ("<n>", "atajo de «escuchar <n>» (por ejemplo «2» o «lento 2»)"),
+    ("pronunciar [lento] <texto>", "oír cómo se pronuncia un texto"),
+    ("reiniciar", "nueva conversación"),
+    ("salir", "terminar"),
+]
+
+
+def command_completions():
+
+    completions = set(LIBRARY_ALIASES)
+
+    for command, _ in COMMANDS:
+
+        clean = re.sub(r"\s*\[[^\]]+\]", "", command)
+        clean = re.sub(r"\s*<[^>]+>", "", clean).strip()
+
+        if clean and not clean.startswith("<"):
+
+            completions.add(clean + " ")
+
+    for subcommand in ("listar", "agregar", "quitar", "buscar", "grafo"):
+
+        completions.add("biblioteca " + subcommand + " ")
+
+    for state in ("estado", "activar", "desactivar"):
+
+        completions.add("biblioteca " + state)
+
+    completions.update(
+        {
+            "lento ",
+            "escuchar lento ",
+            "repetir lento",
+            "pronunciar lento ",
+        }
+    )
+
+    return sorted(completions)
+
+
+COMPLETIONS = command_completions()
+
+
+def setup_completion():
+
+    try:
+
+        import readline
+
+    except ImportError:
+
+        return False
+
+    def completer(text, state):
+
+        buffer = readline.get_line_buffer().lower()
+
+        matches = [
+            candidate
+            for candidate in COMPLETIONS
+            if candidate.startswith(buffer) and candidate != buffer
+        ]
+
+        return matches[state] if state < len(matches) else None
+
+    try:
+
+        readline.set_completer(completer)
+        readline.set_completer_delims("")
+
+        if "libedit" in (getattr(readline, "__doc__", "") or ""):
+
+            readline.parse_and_bind("bind ^I rl_complete")
+
+        else:
+
+            readline.parse_and_bind("tab: complete")
+
+    except Exception:
+
+        return False
+
+    return True
+
+
+def suggest_command(text):
+    """Sugiere un comando parecido si el texto parece escrito a medias."""
+
+    normalized = text.strip().lower()
+
+    if not normalized or len(normalized.split()) > 2:
+
+        return None
+
+    candidates = [command for command, _ in COMMANDS if not command.startswith("<")] + sorted(
+        LIBRARY_ALIASES
+    )
+
+    # Un comando exacto no necesita sugerencia (ya se habría ejecutado)
+    if normalized in candidates:
+
+        return None
+
+    matches = difflib.get_close_matches(normalized, candidates, n=1, cutoff=0.8)
+
+    if matches:
+
+        return matches[0]
+
+    if len(normalized) >= 3:
+
+        for candidate in candidates:
+
+            if candidate.startswith(normalized):
+
+                return candidate
+
+    return None
 
 
 def show_commands():
 
     print("\nCOMANDOS (se ejecutan al instante, sin pasar por el profesor):")
     print("ENTER = hablar · También puedes escribir tu frase y pulsar ENTER")
-    print("ayuda = mostrar esta lista")
-    print("modo profesor = corrección detallada")
-    print("modo conversación = conversación natural")
-    print("biblioteca = gestionar la biblioteca de conocimiento")
+
+    for command, description in COMMANDS:
+
+        print(f"{command} = {description}")
+
     print("   listar · agregar <ruta> · quitar <n> · buscar <texto> · grafo [borrar]")
     print("   estado · activar · desactivar = usar o no el grafo al responder")
-    print("liberar = descargar los modelos de Ollama de la memoria")
-    print("repetir [lento] = oír otra vez la última respuesta del profesor")
-    print("dialogos = ver los diálogos de la sesión numerados")
-    print("escuchar [lento] <n> = oír el diálogo número n")
-    print("pronunciar [lento] <texto> = oír cómo se pronuncia un texto")
-    print("reiniciar = nueva conversación")
-    print("salir = terminar")
+    print("TAB = completar comandos · escribe el número de un diálogo para oírlo")
 
 
 def handle_command(command):
@@ -1756,6 +1923,9 @@ def main():
 
     show_commands()
 
+    # Autocompletado de comandos con TAB
+    setup_completion()
+
     while True:
 
         command = input("\nEscribe tu frase o pulsa ENTER para hablar: ").strip()
@@ -1795,6 +1965,15 @@ def main():
 
         # COMANDOS DE PRONUNCIACIÓN (repetir, dialogos, escuchar, pronunciar)
         if handle_pronunciation(command, messages, voice, output_device):
+            continue
+
+        # SUGERENCIAS: ¿te referías a un comando?
+        suggestion = suggest_command(command)
+
+        if suggestion:
+
+            print(f"\n🤔 No he entendido «{command}». ¿Querías decir «{suggestion}»?")
+            print("Escribe «ayuda» para ver todos los comandos o pulsa ENTER para hablar.")
             continue
 
         # ENTRADA DE TEXTO O AUDIO
