@@ -26,6 +26,9 @@ __pycache__/
 audio/*.mp3
 audio/*.m4a
 
+# Biblioteca de conocimiento (documentos personales)
+conocimientos/
+
 # Archivos de configuración local
 .env
 .env.*

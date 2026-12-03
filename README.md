@@ -54,10 +54,16 @@ La configuración permite seleccionar el idioma al iniciar el programa y utiliza
 IdiomaLab/
 │
 ├── config.py
+├── conocimiento.py      ← biblioteca de conocimiento (PDFs)
 ├── install.sh
 ├── pyproject.toml
 ├── README.md
 ├── LICENSE
+│
+├── conocimientos/       ← PDFs del estudiante (ignorados por git)
+│
+├── recursos/
+│   └── stopwords.json   ← palabras vacías del grafo (es · en · de)
 │
 ├── models/
 │   ├── Modelfile.aleman
@@ -80,7 +86,7 @@ IdiomaLab/
     └── ja_JP-hi_fi_captain-medium.onnx.json
 ```
 
-Solo los scripts (`config.py`, `install.sh`, `audio/*.py`), los Modelfiles y los archivos de configuración del proyecto están versionados en el repositorio. El entorno virtual, las voces de Piper, los archivos de audio generados y el `ollama.log` están excluidos mediante `.gitignore`.
+Solo los scripts (`config.py`, `conocimiento.py`, `install.sh`, `audio/*.py`), los recursos (`recursos/stopwords.json`), los Modelfiles y los archivos de configuración del proyecto están versionados en el repositorio. El entorno virtual, las voces de Piper, los PDFs de la biblioteca (`conocimientos/*.pdf`), los archivos de audio generados y el `ollama.log` están excluidos mediante `.gitignore`.
 
 Los modelos descargados de Whisper se almacenan en la caché local de Hugging Face:
 
@@ -271,7 +277,14 @@ Permite configurar:
 - Idiomas de transcripción de Whisper.
 - Modelos de voz de Piper.
 - Dirección de la API de Ollama.
-- Parámetros de conexión.
+- Parámetros de conexión (incluido `OLLAMA_TIMEOUT`).
+- Límite opcional de tokens por respuesta (`OLLAMA_NUM_PREDICT`).
+- Presupuesto del historial enviado a Ollama (`MAX_HISTORY_CHARS`).
+- Estado inicial del conocimiento (`KNOWLEDGE_ENABLED`, desactivado por defecto).
+- Descarga automática de otros modelos para liberar RAM (`OLLAMA_UNLOAD_OTHERS`).
+- Liberación del modelo por inactividad (`OLLAMA_KEEP_ALIVE = "5m"`).
+- Longitud máxima de respuesta (`OLLAMA_NUM_PREDICT = 250`, respuestas cortas).
+- Razonamiento del modelo (`OLLAMA_THINKING = False`, respuestas más rápidas).
 - Dispositivos de entrada y salida de audio.
 - Repositorio y ruta local del modelo de Whisper.
 
@@ -371,14 +384,64 @@ El asistente utilizará automáticamente el modelo de Ollama, el idioma de Whisp
 
 ## 🎙️ Comandos del asistente
 
+Los comandos se ejecutan al instante: no se envían al profesor.
+
 | Comando | Función |
 |---|---|
 | ENTER | Grabar audio y conversar |
 | Escribir texto | Enviar un mensaje directamente |
+| `ayuda` | Mostrar la lista de comandos |
 | `modo profesor` | Activar correcciones detalladas |
 | `modo conversación` | Priorizar la conversación natural |
+| `biblioteca` | Gestionar los PDFs de conocimiento |
+| `listar` · `agregar <ruta>` · `quitar <n>` · `buscar <texto>` · `grafo [borrar]` | Atajos directos de la biblioteca |
+| `biblioteca estado` · `biblioteca activar` · `biblioteca desactivar` | Consultar / activar / desactivar el uso del grafo (desactivado por defecto) |
 | `reiniciar` | Borrar el historial de conversación |
 | `salir` | Finalizar el programa |
+
+## 📚 Biblioteca de conocimiento
+
+El profesor puede apoyarse en documentos propios (apuntes, gramáticas, listas de vocabulario...) guardados como PDFs en la carpeta `conocimientos/` del proyecto.
+
+Con esos PDFs el asistente construye un **grafo de conocimiento**: los fragmentos de texto y los conceptos que aparecen en ellos (términos y expresiones como «present perfect») son los nodos, y las menciones y co-ocurrencias entre ellos son las conexiones del grafo.
+
+Por defecto el grafo está **desactivado**: el profesor responde sin usar la biblioteca. Actívalo con `biblioteca activar` (queda guardado en `conocimientos/estado.json`), apágalo con `biblioteca desactivar` y consulta el estado con `biblioteca estado`. Para activarlo de forma permanente desde el código, pon `KNOWLEDGE_ENABLED = True` en `config.py`.
+
+Cuando el conocimiento está activado, en cada turno el asistente activa los conceptos de tu frase y recorre el grafo para recuperar los fragmentos más relacionados (incluidos los que no repiten literalmente tus palabras) y los envía al profesor como contexto, junto con los conceptos relacionados. Todo el proceso es local (sin conexión a Internet) y el historial de la conversación no se contamina con el contexto.
+
+El grafo se guarda en `conocimientos/grafo.json` junto con una firma de los PDFs: al arrancar se carga al instante y solo se reconstruye si añades, quitas o modificas algún documento.
+
+### Añadir PDFs desde el asistente
+
+```text
+biblioteca agregar /ruta/al/archivo.pdf
+biblioteca listar
+biblioteca buscar present perfect
+biblioteca grafo
+biblioteca grafo borrar
+biblioteca quitar 1
+```
+
+### Gestionar la biblioteca sin abrir el asistente
+
+```bash
+cd ~/IdiomaLab
+audio/.venv312/bin/python conocimiento.py listar
+audio/.venv312/bin/python conocimiento.py agregar /ruta/al/archivo.pdf
+audio/.venv312/bin/python conocimiento.py buscar "future forms"
+audio/.venv312/bin/python conocimiento.py grafo
+audio/.venv312/bin/python conocimiento.py grafo borrar
+audio/.venv312/bin/python conocimiento.py quitar 1
+```
+
+Notas:
+
+- Los PDFs se copian a `conocimientos/`; el original no se modifica.
+- Las palabras vacías del grafo viven en `recursos/stopwords.json` (agrupadas por idioma: `es`, `en`, `de`); puedes ampliarlas o reducirlas sin tocar el código y el grafo se reconstruye automáticamente.
+- El grafo se guarda en `conocimientos/grafo.json` (ignorado por git) y se carga al iniciar el asistente. Para borrarlo y liberar espacio: `biblioteca grafo borrar` (o `conocimiento.py grafo borrar`); se reconstruirá en la próxima consulta. El archivo también sirve para visualizar el grafo con herramientas externas.
+- El estado activado/desactivado del conocimiento se guarda en `conocimientos/estado.json` (ignorado por git); `biblioteca estado` lo muestra.
+- Los documentos con contraseña no se pueden indexar.
+- Si un PDF es un escaneo sin capa de texto, no se podrá extraer contenido.
 
 ## 🔍 Verificación de la instalación
 
@@ -491,6 +554,91 @@ El instalador crea el registro del servidor en `~/IdiomaLab/ollama.log` cuando l
 ```bash
 tail -n 50 ~/IdiomaLab/ollama.log
 ```
+
+### Ollama tarda demasiado: «Read timed out»
+
+El asistente espera como máximo `OLLAMA_TIMEOUT` segundos (600 por defecto) a que el profesor termine de responder. Si tu equipo va lento o la respuesta es muy larga, verás:
+
+```text
+Error: HTTPConnectionPool(host='localhost', port=11434): Read timed out. (read timeout=600)
+```
+
+Opciones, de menor a mayor impacto:
+
+1. Repetir la frase (el modelo ya está cargado en memoria).
+2. Acortar la pregunta o dividirla en partes.
+3. Limitar la longitud de las respuestas en `config.py`:
+
+   ```python
+   OLLAMA_NUM_PREDICT = 400  # 0 = sin límite
+   ```
+
+4. Subir el tiempo de espera:
+
+   ```python
+   OLLAMA_TIMEOUT = 900
+   ```
+
+5. Comprobar el estado del modelo y la memoria disponible (Whisper + Piper + el modelo de Ollama comparten RAM):
+
+   ```bash
+   ollama ps
+   ```
+
+6. Reducir el contexto inyectado de la biblioteca en `conocimiento.py`:
+
+   ```python
+   CONTEXT_RESULTS = 2
+   CONTEXT_MAX_CHARS = 1800
+   ```
+
+El historial que se envía al profesor se recorta automáticamente a `MAX_HISTORY_CHARS` caracteres (`config.py`) para no desbordar `num_ctx`.
+
+### El modelo de Ollama tarda mucho en cargar
+
+Cada profesor ocupa ~4 GB de memoria. Si cambias de idioma varias veces, Ollama puede acumular modelos cargados hasta agotar la RAM y empezar a usar swap, lo que ralentiza la carga y las respuestas.
+
+Comprueba qué modelos están cargados:
+
+```bash
+ollama ps
+```
+
+El asistente está configurado para usar **un solo modelo a la vez**:
+
+- El modelo se libera tras 5 minutos de inactividad (`OLLAMA_KEEP_ALIVE = "5m"`).
+- Al arrancar, los otros profesores que estén cargados se descargan (`OLLAMA_UNLOAD_OTHERS = True`); nunca se carga un modelo solo para descargarlo.
+- `liberar` descarga de la memoria los modelos cargados en ese momento:
+
+```text
+liberar
+```
+
+o desde la terminal:
+
+```bash
+ollama stop profesor-aleman
+```
+
+El asistente muestra el tiempo de carga del modelo («Modelo cargado correctamente en X s»); si supera los 20 segundos, avisa y sugiere liberar memoria.
+
+### Las respuestas tardan o llegan vacías
+
+El modelo Qwen3.5 puede dedicar su presupuesto de tokens a razonar (`thinking`) y devolver el texto final vacío o muy lento. Por eso el asistente envía `think: false` (`OLLAMA_THINKING = False`) y limita la respuesta a ~250 tokens (`OLLAMA_NUM_PREDICT = 250`), con instrucciones de brevedad en los Modelfiles.
+
+Si quieres respuestas más largas:
+
+```python
+OLLAMA_NUM_PREDICT = 0  # sin límite
+```
+
+Si prefieres que el modelo razone antes de responder (más lento):
+
+```python
+OLLAMA_THINKING = True
+```
+
+Además, tras 5 minutos de inactividad el modelo se descarga (`OLLAMA_KEEP_ALIVE = "5m"`), así que la primera respuesta después de ese tiempo incluye la recarga (~4 GB). Si prefieres respuestas inmediatas y tienes RAM suficiente, súbelo (`"15m"`) o usa `-1` para mantenerlo siempre cargado.
 
 ### No encuentro un modelo personalizado
 

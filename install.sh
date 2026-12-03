@@ -123,6 +123,7 @@ uv pip install --python "$PYTHON" \
     requests \
     sounddevice \
     soundfile \
+    pypdf \
     "piper-tts[ja]"
 
 success "Dependencias instaladas."

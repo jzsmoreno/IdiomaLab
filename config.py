@@ -8,8 +8,21 @@ BASE = Path(__file__).resolve().parent
 
 AUDIO_DIR = BASE / "audio"
 VOICE_DIR = BASE / "voices"
+KNOWLEDGE_DIR = BASE / "conocimientos"
+GRAPH_FILE = KNOWLEDGE_DIR / "grafo.json"
+KNOWLEDGE_STATE_FILE = KNOWLEDGE_DIR / "estado.json"
+RESOURCES_DIR = BASE / "recursos"
+STOPWORDS_FILE = RESOURCES_DIR / "stopwords.json"
 
 AUDIO_DIR.mkdir(parents=True, exist_ok=True)
+KNOWLEDGE_DIR.mkdir(parents=True, exist_ok=True)
+
+# =====================================
+# BIBLIOTECA DE CONOCIMIENTO
+# =====================================
+
+# El grafo está desactivado por defecto; se activa con «biblioteca activar»
+KNOWLEDGE_ENABLED = False
 
 # =====================================
 # IDIOMAS DISPONIBLES
@@ -47,10 +60,16 @@ LANGUAGES = {
 # =====================================
 
 OLLAMA_URL = "http://localhost:11434/api/chat"
+OLLAMA_GENERATE_URL = "http://localhost:11434/api/generate"
+OLLAMA_PS_URL = "http://localhost:11434/api/ps"
 OLLAMA_TAGS_URL = "http://localhost:11434/api/tags"
 
-OLLAMA_KEEP_ALIVE = -1
-OLLAMA_TIMEOUT = 300
+OLLAMA_KEEP_ALIVE = "5m"  # libera el modelo tras 5 min de inactividad
+OLLAMA_UNLOAD_OTHERS = True  # descarga otros profesores si están cargados
+OLLAMA_NUM_PREDICT = 250  # respuestas cortas (0 = sin límite)
+OLLAMA_THINKING = False  # desactiva el razonamiento del modelo (respuestas más rápidas)
+OLLAMA_TIMEOUT = 600  # segundos máximos de espera por una respuesta completa
+MAX_HISTORY_CHARS = 6000  # presupuesto de caracteres del historial enviado a Ollama
 
 # =====================================
 # CONFIGURACIÓN DE WHISPER

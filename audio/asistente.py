@@ -27,15 +27,38 @@ sys.path.insert(0, str(BASE))
 
 from config import (
     AUDIO_DIR,
+    KNOWLEDGE_DIR,
     LANGUAGES,
     get_language_config,
     WHISPER_MODEL_DIR,
     OLLAMA_URL,
+    OLLAMA_GENERATE_URL,
+    OLLAMA_PS_URL,
     OLLAMA_TAGS_URL,
     OLLAMA_KEEP_ALIVE,
     OLLAMA_TIMEOUT,
+    OLLAMA_NUM_PREDICT,
+    OLLAMA_THINKING,
+    OLLAMA_UNLOAD_OTHERS,
+    MAX_HISTORY_CHARS,
     INPUT_DEVICE_NAME,
     OUTPUT_DEVICE_NAME,
+)
+
+from conocimiento import (
+    add_pdf,
+    build_context,
+    clear_graph,
+    delete_pdf,
+    disable,
+    enable,
+    export_graph,
+    graph_summary,
+    is_enabled,
+    list_pdfs,
+    load_graph,
+    resolve_pdf,
+    search,
 )
 
 # =====================================
@@ -337,11 +360,105 @@ def check_ollama(model):
 
 
 # =====================================
+# LIBERAR MODELOS
+# =====================================
+
+
+def get_loaded_models():
+    """Devuelve los nombres de los modelos que Ollama tiene en memoria."""
+
+    try:
+
+        response = requests.get(OLLAMA_PS_URL, timeout=5)
+        response.raise_for_status()
+
+        data = response.json()
+
+    except (requests.RequestException, ValueError):
+        return []
+
+    models = []
+
+    for item in data.get("models", []):
+
+        name = item.get("name") or item.get("model")
+
+        if name:
+            models.append(name)
+
+    return models
+
+
+def _model_key(name):
+
+    return name.split(":")[0].strip().lower()
+
+
+def unload_model(model):
+    """Pide a Ollama que descargue el modelo de memoria (keep_alive = 0)."""
+
+    try:
+
+        requests.post(
+            OLLAMA_GENERATE_URL,
+            json={
+                "model": model,
+                "keep_alive": 0,
+            },
+            timeout=10,
+        )
+
+    except requests.RequestException:
+        pass
+
+
+def release_other_models(current):
+    """Libera los modelos cargados que no se están usando.
+
+    Solo descarga modelos que ya están en memoria: nunca carga un modelo
+    únicamente para descargarlo.
+    """
+
+    if not OLLAMA_UNLOAD_OTHERS:
+        return []
+
+    loaded = get_loaded_models()
+
+    if not loaded:
+        return []
+
+    current_key = _model_key(current)
+
+    professor_keys = {_model_key(language["model"]) for language in LANGUAGES.values()}
+
+    released = []
+
+    for name in loaded:
+
+        key = _model_key(name)
+
+        if key == current_key or key not in professor_keys:
+            continue
+
+        unload_model(name)
+        released.append(name)
+
+    return released
+
+
+# =====================================
 # PREPARAR MODELO OLLAMA
 # =====================================
 
 
 def warmup_ollama(language):
+
+    released = release_other_models(language["model"])
+
+    if released:
+        print("\nLiberando otros modelos de la memoria:", ", ".join(released))
+
+    start = monotonic()
 
     try:
 
@@ -358,13 +475,24 @@ def warmup_ollama(language):
                     ],
                     "stream": False,
                     "keep_alive": OLLAMA_KEEP_ALIVE,
+                    "think": OLLAMA_THINKING,
                 },
                 timeout=OLLAMA_TIMEOUT,
             )
 
             response.raise_for_status()
 
-        print("Modelo cargado correctamente.")
+        elapsed = monotonic() - start
+
+        print(f"Modelo cargado correctamente en {elapsed:.1f} s.")
+
+        if elapsed > 20:
+
+            print(
+                "Aviso: la carga fue lenta. Si se repite, libera memoria con "
+                '«liberar», revisa «ollama ps» o pon OLLAMA_KEEP_ALIVE = "30m" '
+                "en config.py."
+            )
 
     except requests.RequestException as e:
 
@@ -376,6 +504,38 @@ def warmup_ollama(language):
 # =====================================
 
 
+# =====================================
+# HISTORIAL: PRESUPUESTO DE CONTEXTO
+# =====================================
+
+
+def trim_history(messages, budget):
+    """Conserva los turnos más recientes que caben en el presupuesto."""
+
+    if budget <= 0:
+        return []
+
+    kept = []
+    total = 0
+
+    for message in reversed(messages):
+
+        length = len(message.get("content", ""))
+
+        if kept and total + length > budget:
+            break
+
+        kept.append(message)
+        total += length
+
+    kept.reverse()
+
+    while kept and kept[0].get("role") == "assistant":
+        kept.pop(0)
+
+    return kept
+
+
 def ask_teacher(text, messages, model):
 
     messages.append(
@@ -385,17 +545,46 @@ def ask_teacher(text, messages, model):
         }
     )
 
+    # CONSULTAR LA BIBLIOTECA
+    # El contexto se envía a Ollama pero no se guarda en el historial
+    try:
+        context = build_context(text)
+    except Exception as e:
+        context = None
+        print(f"\nAviso: biblioteca no disponible ({e})")
+
+    if context:
+        content = context + "\n\n---\n\nMensaje del estudiante: " + text
+    else:
+        content = messages[-1]["content"]
+
+    # Recortar el historial para no desbordar num_ctx (mantiene los turnos recientes)
+    budget = MAX_HISTORY_CHARS - len(content)
+
+    payload_messages = trim_history(messages[:-1], budget) + [
+        {
+            "role": "user",
+            "content": content,
+        }
+    ]
+
+    request_payload = {
+        "model": model,
+        "messages": payload_messages,
+        "stream": False,
+        "keep_alive": OLLAMA_KEEP_ALIVE,
+        "think": OLLAMA_THINKING,
+    }
+
+    if OLLAMA_NUM_PREDICT:
+        request_payload["options"] = {"num_predict": OLLAMA_NUM_PREDICT}
+
     try:
 
         with terminal_activity("El profesor está preparando su respuesta..."):
             response = requests.post(
                 OLLAMA_URL,
-                json={
-                    "model": model,
-                    "messages": messages,
-                    "stream": False,
-                    "keep_alive": OLLAMA_KEEP_ALIVE,
-                },
+                json=request_payload,
                 timeout=OLLAMA_TIMEOUT,
             )
 
@@ -414,6 +603,18 @@ def ask_teacher(text, messages, model):
         )
 
         return answer
+
+    except requests.exceptions.ReadTimeout as e:
+
+        messages.pop()
+
+        raise RuntimeError(
+            "Ollama tardó más de "
+            f"{OLLAMA_TIMEOUT} segundos en responder.\n"
+            "Prueba a repetir la frase, a acortarla, a subir OLLAMA_TIMEOUT "
+            "en config.py o a fijar OLLAMA_NUM_PREDICT (por ejemplo 400) para "
+            "limitar la longitud de las respuestas."
+        ) from e
 
     except Exception:
 
@@ -557,9 +758,290 @@ def show_configuration(
     print("Whisper:", language["whisper"])
     print("Voz Piper:", language["voice"])
     print("Modelo Whisper:", whisper_model_path.name)
+    print("Timeout Ollama:", f"{OLLAMA_TIMEOUT} s")
+    print("Liberación por inactividad:", OLLAMA_KEEP_ALIVE)
+    print("Razonamiento del modelo:", "activado" if OLLAMA_THINKING else "desactivado")
+
+    if OLLAMA_NUM_PREDICT:
+        print("Máx. tokens respuesta:", OLLAMA_NUM_PREDICT)
 
     print("\nMicrófono:", devices[input_device]["name"])
     print("Salida de audio:", devices[output_device]["name"])
+
+
+# =====================================
+# BIBLIOTECA DE CONOCIMIENTO
+# =====================================
+
+
+def manage_library(command):
+
+    parts = command.split(maxsplit=2)
+    action = parts[1].lower() if len(parts) > 1 else "listar"
+
+    try:
+
+        if action == "listar":
+
+            documents = list_pdfs()
+
+            if not documents:
+                print("\nLa biblioteca está vacía.")
+                print(f"Carpeta de la biblioteca: {KNOWLEDGE_DIR}")
+                print("Añade PDFs con: biblioteca agregar /ruta/archivo.pdf")
+                return
+
+            print(f"\n📚 Biblioteca ({len(documents)} documentos):")
+
+            for number, doc in enumerate(documents, start=1):
+                size_kb = doc["size"] / 1024
+                modified = doc["modified"].strftime("%d/%m/%Y %H:%M")
+                print(f"{number}. {doc['name']} · {size_kb:.0f} KB · {modified}")
+
+        elif action in ("estado", "status"):
+
+            print(
+                "\nConocimiento:",
+                "activado" if is_enabled() else "desactivado",
+            )
+            print("Documentos en la biblioteca:", len(list_pdfs()))
+
+        elif action in ("activar", "encender", "on"):
+
+            enable()
+
+            if not list_pdfs():
+                print("\n✅ Conocimiento activado.")
+                print("Añade PDFs con: biblioteca agregar /ruta/archivo.pdf")
+                return
+
+            try:
+
+                with terminal_activity("Cargando el grafo de conocimiento..."):
+                    stats = load_graph()
+
+                print(
+                    f"\n✅ Conocimiento activado: {stats['chunks']} fragmentos · "
+                    f"{stats['concepts']} conceptos"
+                )
+                print("El profesor usará la biblioteca a partir de ahora.")
+
+            except Exception as e:
+
+                print("\nConocimiento activado, pero no se pudo cargar el grafo:", e)
+
+        elif action in ("desactivar", "apagar", "off"):
+
+            disable()
+
+            print("\n⏸️ Conocimiento desactivado.")
+            print("El profesor responderá sin usar el grafo.")
+
+        elif action == "agregar":
+
+            if len(parts) < 3:
+                print("\nUso: biblioteca agregar /ruta/al/archivo.pdf")
+                return
+
+            saved = add_pdf(parts[2].strip())
+
+            print("\nDocumento añadido:", saved.name)
+            print("El profesor podrá usarlo a partir de ahora.")
+
+        elif action == "quitar":
+
+            if len(parts) < 3:
+                print("\nUso: biblioteca quitar <número o nombre>")
+                return
+
+            target = resolve_pdf(parts[2].strip())
+
+            answer = input(f"\n¿Quitar '{target.name}' de la biblioteca? (s/n): ").strip().lower()
+
+            if answer in ("s", "si", "sí"):
+                delete_pdf(target)
+                print("Documento eliminado.")
+            else:
+                print("Operación cancelada.")
+
+        elif action == "buscar":
+
+            query = parts[2].strip() if len(parts) > 2 else ""
+
+            if not query:
+                print("\nUso: biblioteca buscar <texto a buscar>")
+                return
+
+            with terminal_activity("Buscando en la biblioteca..."):
+                results = search(query)
+
+            if not results:
+                print("\nSin resultados en la biblioteca.")
+                return
+
+            for item in results:
+                print(
+                    f"\n[{item['document']} — página {item['page']}]"
+                    f" (relevancia {item['score']:.2f})"
+                )
+                preview = item["text"][:400]
+                print(preview + ("…" if len(item["text"]) > 400 else ""))
+
+        elif action == "grafo":
+
+            if len(parts) > 2 and parts[2].strip().lower() in (
+                "borrar",
+                "limpiar",
+                "reset",
+            ):
+
+                deleted = clear_graph()
+
+                if deleted:
+                    print("\n🧠 Grafo borrado. Se reconstruirá en la próxima consulta.")
+                else:
+                    print("\nNo había ningún grafo guardado.")
+
+                return
+
+            summary = graph_summary()
+
+            if not summary["chunks"]:
+                print("\nLa biblioteca está vacía.")
+                print(f"Carpeta de la biblioteca: {KNOWLEDGE_DIR}")
+                return
+
+            print(
+                f"\n🧠 Grafo de conocimiento: {summary['concepts']} conceptos · "
+                f"{summary['chunks']} fragmentos · {summary['edges']} conexiones"
+            )
+
+            print("\nConceptos principales:")
+
+            for concept, frequency in summary["top_concepts"]:
+                print(f"  · {concept} ({frequency})")
+
+            exported = export_graph()
+            print("\nGrafo exportado en:", exported)
+
+        else:
+            print("\nAcción no válida:", action)
+            print(
+                "Acciones: listar · agregar · quitar · buscar · grafo · "
+                "estado · activar · desactivar"
+            )
+
+    except Exception as e:
+        print("\nError en la biblioteca:", e)
+
+
+# =====================================
+# COMANDOS DIRECTOS
+# =====================================
+
+LIBRARY_ALIASES = {
+    "listar": "listar",
+    "documentos": "listar",
+    "agregar": "agregar",
+    "añadir": "agregar",
+    "anadir": "agregar",
+    "quitar": "quitar",
+    "eliminar": "quitar",
+    "buscar": "buscar",
+    "grafo": "grafo",
+    "estado": "estado",
+    "activar": "activar",
+    "encender": "activar",
+    "desactivar": "desactivar",
+    "apagar": "desactivar",
+}
+
+
+def show_commands():
+
+    print("\nCOMANDOS (se ejecutan al instante, sin pasar por el profesor):")
+    print("ENTER = hablar · También puedes escribir tu frase y pulsar ENTER")
+    print("ayuda = mostrar esta lista")
+    print("modo profesor = corrección detallada")
+    print("modo conversación = conversación natural")
+    print("biblioteca = gestionar la biblioteca de conocimiento")
+    print("   listar · agregar <ruta> · quitar <n> · buscar <texto> · grafo [borrar]")
+    print("   estado · activar · desactivar = usar o no el grafo al responder")
+    print("liberar = descargar los modelos de Ollama de la memoria")
+    print("reiniciar = nueva conversación")
+    print("salir = terminar")
+
+
+def handle_command(command):
+
+    normalized = command.strip().lower()
+
+    if not normalized:
+        return False
+
+    if normalized in ("salir", "exit", "quit"):
+        return "salir"
+
+    if normalized in (
+        "reiniciar",
+        "reset",
+        "nueva conversación",
+        "nueva conversacion",
+    ):
+        return "reiniciar"
+
+    if normalized in ("ayuda", "help", "comandos", "?"):
+        show_commands()
+        return True
+
+    if normalized in ("modo profesor", "modo conversación", "modo conversacion"):
+        return "modo"
+
+    first, _, _ = normalized.partition(" ")
+    _, _, original_rest = command.strip().partition(" ")
+
+    if normalized in (
+        "liberar",
+        "liberar modelo",
+        "liberar modelos",
+        "descargar modelo",
+        "descargar modelos",
+    ):
+
+        released = []
+
+        for name in get_loaded_models():
+
+            unload_model(name)
+            released.append(name)
+
+        if released:
+            print("\n🧹 Modelos liberados de la memoria:", ", ".join(released))
+        else:
+            print("\nNo había ningún modelo cargado.")
+
+        print("La próxima respuesta volverá a cargar el modelo que uses.")
+
+        return True
+
+    if first == "biblioteca":
+
+        manage_library(command.strip())
+
+        return True
+
+    if first in LIBRARY_ALIASES:
+
+        library_command = "biblioteca " + LIBRARY_ALIASES[first]
+
+        if original_rest.strip():
+            library_command += " " + original_rest.strip()
+
+        manage_library(library_command)
+
+        return True
+
+    return False
 
 
 # =====================================
@@ -603,28 +1085,46 @@ def main():
     # Preparar modelo
     warmup_ollama(language)
 
+    # Cargar el grafo de conocimiento (solo si está activado y hay PDFs)
+    if list_pdfs() and is_enabled():
+
+        try:
+
+            with terminal_activity("Cargando el grafo de conocimiento..."):
+                stats = load_graph()
+
+            print(
+                f"Grafo de conocimiento: {stats['chunks']} fragmentos · "
+                f"{stats['concepts']} conceptos"
+            )
+
+        except Exception as e:
+
+            print("Aviso: no se pudo cargar el grafo de conocimiento:", e)
+
+    elif list_pdfs():
+
+        print("\nConocimiento desactivado: el profesor responderá sin la biblioteca.")
+        print("Actívalo con: biblioteca activar")
+
     # Historial independiente de la sesión
     messages = []
 
-    print("\nCOMANDOS:")
-    print("ENTER = hablar · También puedes escribir tu frase y pulsar ENTER")
-    print("modo profesor = corrección detallada")
-    print("modo conversación = conversación natural")
-    print("reiniciar = nueva conversación")
-    print("salir = terminar")
+    show_commands()
 
     while True:
 
         command = input("\nEscribe tu frase o pulsa ENTER para hablar: ").strip()
 
-        # SALIR
-        if command.lower() == "salir":
+        # COMANDOS DIRECTOS (no pasan por el profesor)
+        action = handle_command(command)
+
+        if action == "salir":
 
             print("\n¡Hasta pronto!")
             break
 
-        # REINICIAR
-        if command.lower() == "reiniciar":
+        if action == "reiniciar":
 
             messages.clear()
 
@@ -632,32 +1132,20 @@ def main():
 
             continue
 
-        # CAMBIAR MODO
-        if command.lower() in (
-            "modo profesor",
-            "modo conversación",
-        ):
+        if action == "modo":
 
-            try:
+            messages.append(
+                {
+                    "role": "user",
+                    "content": "A partir de ahora utiliza " + command,
+                }
+            )
 
-                answer = ask_teacher(
-                    "A partir de ahora utiliza " + command,
-                    messages,
-                    model,
-                )
+            print("\n✅ Modo actualizado:", command)
 
-                print("\n👨‍🏫 Profesor:", answer)
+            continue
 
-                speak(
-                    answer,
-                    voice,
-                    output_device,
-                )
-
-            except Exception as e:
-
-                print("\nError:", e)
-
+        if action:
             continue
 
         # ENTRADA DE TEXTO O AUDIO
