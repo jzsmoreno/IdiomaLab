@@ -1,7 +1,12 @@
 import logging
+import shutil
 import subprocess
 import sys
+from contextlib import contextmanager
+from itertools import cycle
 from pathlib import Path
+from threading import Event, Thread
+from time import monotonic
 
 import mlx_whisper
 import numpy as np
@@ -40,6 +45,52 @@ from config import (
 AUDIO_DIR.mkdir(parents=True, exist_ok=True)
 
 logging.getLogger("huggingface_hub").setLevel(logging.ERROR)
+
+# =====================================
+# ANIMACIONES DE LA TERMINAL
+# =====================================
+
+
+@contextmanager
+def terminal_activity(message, *, recording=False):
+    output = sys.stdout
+    if not output.isatty():
+        print(f"\n{message}", flush=True)
+        yield
+        return
+
+    finished = Event()
+    start = monotonic()
+    width = max(1, shutil.get_terminal_size().columns - 1)
+    drawn = 0
+
+    def draw(frame):
+        nonlocal drawn
+        minutes, seconds = divmod(int(monotonic() - start), 60)
+        prefix = f"{frame} REC {minutes:02d}:{seconds:02d}" if recording else frame
+        line = f"{prefix}  {message}"[:width]
+        output.write(f"\r{line.ljust(drawn)}")
+        output.flush()
+        drawn = len(line)
+
+    def animate():
+        for frame in cycle("/-\\|"):
+            if finished.wait(0.12):
+                break
+            draw(frame)
+
+    print(file=output)
+    draw("|")
+    worker = Thread(target=animate, daemon=True)
+    worker.start()
+    try:
+        yield
+    finally:
+        finished.set()
+        worker.join()
+        output.write(f"\r{' ' * drawn}\r")
+        output.flush()
+
 
 # =====================================
 # SELECCIÓN DE IDIOMA
@@ -256,16 +307,15 @@ def get_audio_devices():
 
 def check_ollama(model):
 
-    print("\n🔌 Comprobando conexión con Ollama...")
-
     try:
 
-        response = requests.get(
-            OLLAMA_TAGS_URL,
-            timeout=5,
-        )
+        with terminal_activity("Comprobando conexión con Ollama..."):
+            response = requests.get(
+                OLLAMA_TAGS_URL,
+                timeout=5,
+            )
 
-        response.raise_for_status()
+            response.raise_for_status()
 
         models = [item["name"] for item in response.json().get("models", [])]
 
@@ -293,27 +343,26 @@ def check_ollama(model):
 
 def warmup_ollama(language):
 
-    print("\n🧠 Preparando modelo de inteligencia artificial...")
-
     try:
 
-        response = requests.post(
-            OLLAMA_URL,
-            json={
-                "model": language["model"],
-                "messages": [
-                    {
-                        "role": "user",
-                        "content": language["greeting"],
-                    }
-                ],
-                "stream": False,
-                "keep_alive": OLLAMA_KEEP_ALIVE,
-            },
-            timeout=OLLAMA_TIMEOUT,
-        )
+        with terminal_activity("Preparando el modelo de Ollama..."):
+            response = requests.post(
+                OLLAMA_URL,
+                json={
+                    "model": language["model"],
+                    "messages": [
+                        {
+                            "role": "user",
+                            "content": language["greeting"],
+                        }
+                    ],
+                    "stream": False,
+                    "keep_alive": OLLAMA_KEEP_ALIVE,
+                },
+                timeout=OLLAMA_TIMEOUT,
+            )
 
-        response.raise_for_status()
+            response.raise_for_status()
 
         print("Modelo cargado correctamente.")
 
@@ -338,18 +387,19 @@ def ask_teacher(text, messages, model):
 
     try:
 
-        response = requests.post(
-            OLLAMA_URL,
-            json={
-                "model": model,
-                "messages": messages,
-                "stream": False,
-                "keep_alive": OLLAMA_KEEP_ALIVE,
-            },
-            timeout=OLLAMA_TIMEOUT,
-        )
+        with terminal_activity("El profesor está preparando su respuesta..."):
+            response = requests.post(
+                OLLAMA_URL,
+                json={
+                    "model": model,
+                    "messages": messages,
+                    "stream": False,
+                    "keep_alive": OLLAMA_KEEP_ALIVE,
+                },
+                timeout=OLLAMA_TIMEOUT,
+            )
 
-        response.raise_for_status()
+            response.raise_for_status()
 
         answer = response.json()["message"]["content"]
 
@@ -379,6 +429,7 @@ def ask_teacher(text, messages, model):
 def record_audio(input_device, language):
 
     chunks = []
+    audio_status = []
 
     info = sd.query_devices(input_device)
 
@@ -387,13 +438,11 @@ def record_audio(input_device, language):
     def callback(indata, frames, time, status):
 
         if status:
-            print("Audio:", status)
+            audio_status.append(str(status))
 
         chunks.append(indata.copy())
 
-    print(f"\n🎙️ Grabando... habla en {language['name']}.")
-
-    print("Pulsa ENTER cuando hayas terminado.")
+    print(f"\nHabla en {language['name']} y pulsa ENTER para terminar.")
 
     with sd.InputStream(
         device=input_device,
@@ -402,7 +451,11 @@ def record_audio(input_device, language):
         dtype="int16",
         callback=callback,
     ):
-        input()
+        with terminal_activity("Grabando...", recording=True):
+            input()
+
+    for status in audio_status:
+        print("Audio:", status)
 
     if not chunks:
         print("No se ha grabado audio.")
@@ -429,15 +482,14 @@ def record_audio(input_device, language):
 
 def transcribe(filename, whisper_model_path, language):
 
-    print("\n🧠 Comprendiendo tu voz...")
-
-    result = mlx_whisper.transcribe(
-        str(filename),
-        path_or_hf_repo=str(whisper_model_path),
-        language=language["whisper"],
-        task="transcribe",
-        verbose=None,
-    )
+    with terminal_activity("Transcribiendo tu audio con Whisper..."):
+        result = mlx_whisper.transcribe(
+            str(filename),
+            path_or_hf_repo=str(whisper_model_path),
+            language=language["whisper"],
+            task="transcribe",
+            verbose=None,
+        )
 
     return result["text"].strip()
 
@@ -451,36 +503,36 @@ def speak(text, voice, output_device):
 
     filename = AUDIO_DIR / "respuesta.wav"
 
-    subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "piper",
-            "--model",
-            str(voice),
-            "--output_file",
-            str(filename),
-            text,
-        ],
-        check=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
+    with terminal_activity("Generando la voz con Piper..."):
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "piper",
+                "--model",
+                str(voice),
+                "--output_file",
+                str(filename),
+                text,
+            ],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
 
     audio, samplerate = sf.read(
         filename,
         dtype="float32",
     )
 
-    print("\n🔊 Reproduciendo respuesta...")
+    with terminal_activity("Reproduciendo la respuesta..."):
+        sd.play(
+            audio,
+            samplerate,
+            device=output_device,
+        )
 
-    sd.play(
-        audio,
-        samplerate,
-        device=output_device,
-    )
-
-    sd.wait()
+        sd.wait()
 
 
 # =====================================
@@ -555,7 +607,7 @@ def main():
     messages = []
 
     print("\nCOMANDOS:")
-    print("ENTER = hablar")
+    print("ENTER = hablar · También puedes escribir tu frase y pulsar ENTER")
     print("modo profesor = corrección detallada")
     print("modo conversación = conversación natural")
     print("reiniciar = nueva conversación")
@@ -563,7 +615,7 @@ def main():
 
     while True:
 
-        command = input("\nPulsa ENTER para hablar: ").strip()
+        command = input("\nEscribe tu frase o pulsa ENTER para hablar: ").strip()
 
         # SALIR
         if command.lower() == "salir":

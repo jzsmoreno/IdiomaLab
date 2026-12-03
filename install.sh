@@ -212,10 +212,10 @@ success "Ollama disponible."
 
 info "Comprobando modelo base Qwen3..."
 
-if ! ollama list | awk 'NR > 1 {print $1}' | grep -Fxq "qwen3:4b"; then
-    ollama pull qwen3:4b
+if ! ollama list | awk 'NR > 1 {print $1}' | grep -Fxq "qwen3.5:4b-mlx"; then
+    ollama pull qwen3.5:4b-mlx
 else
-    success "Qwen3 4B ya está instalado."
+    success "Qwen3.5 4B-MLX ya está instalado."
 fi
 
 # =====================================
