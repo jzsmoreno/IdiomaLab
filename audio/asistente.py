@@ -129,35 +129,122 @@ def check_voice(language):
 # =====================================
 
 
+def select_audio_device(
+    devices, channel_key, system_default, configured_name, label, built_in_names
+):
+
+    available = [index for index, device in enumerate(devices) if device[channel_key] > 0]
+
+    if not available:
+        raise RuntimeError(f"No se detectaron dispositivos para {label.lower()}.")
+
+    built_in = next(
+        (
+            index
+            for index in available
+            if any(
+                hint
+                in devices[index]["name"]
+                .casefold()
+                .replace("macbook pro", "macbook")
+                .replace("macbook air", "macbook")
+                for hint in built_in_names
+            )
+        ),
+        None,
+    )
+
+    configured_name = (configured_name or "").strip().casefold()
+    configured = next(
+        (
+            index
+            for index in available
+            if configured_name and configured_name in devices[index]["name"].casefold()
+        ),
+        None,
+    )
+
+    if built_in is not None:
+        default = built_in
+    elif configured is not None:
+        default = configured
+    elif system_default in available:
+        default = system_default
+    else:
+        default = available[0]
+
+    if len(available) == 1:
+        print(f"\nDispositivo para {label}: {devices[default]['name']}")
+        return default
+
+    print(f"\nSelecciona {label.lower()}:")
+    for option, index in enumerate(available, start=1):
+        suffix = " (ENTER)" if index == default else ""
+        print(f"{option}. {devices[index]['name']}{suffix}")
+
+    while True:
+        choice = input("Número del dispositivo o ENTER para usar la opción sugerida: ").strip()
+        if not choice:
+            return default
+
+        try:
+            option = int(choice)
+        except ValueError:
+            option = 0
+
+        if 1 <= option <= len(available):
+            return available[option - 1]
+
+        print("Opción no válida. Inténtalo nuevamente.")
+
+
 def get_audio_devices():
 
     devices = sd.query_devices()
+    default_input, default_output = sd.default.device
 
-    input_device = next(
+    input_device = select_audio_device(
+        devices,
+        "max_input_channels",
+        default_input,
+        INPUT_DEVICE_NAME,
+        "el micrófono",
         (
-            i
-            for i, device in enumerate(devices)
-            if INPUT_DEVICE_NAME.lower() in device["name"].lower()
-            and device["max_input_channels"] > 0
+            "built-in microphone",
+            "internal microphone",
+            "macbook microphone",
+            "imac microphone",
+            "micrófono integrado",
+            "micrófono interno",
+            "micrófono del macbook",
+            "micrófono de macbook",
+            "micrófono del imac",
         ),
-        None,
     )
 
-    output_device = next(
+    output_device = select_audio_device(
+        devices,
+        "max_output_channels",
+        default_output,
+        OUTPUT_DEVICE_NAME,
+        "la salida de audio",
         (
-            i
-            for i, device in enumerate(devices)
-            if OUTPUT_DEVICE_NAME.lower() in device["name"].lower()
-            and device["max_output_channels"] > 0
+            "built-in output",
+            "built-in speakers",
+            "internal speakers",
+            "macbook speakers",
+            "imac speakers",
+            "altavoces integrados",
+            "altavoces internos",
+            "altavoces del macbook",
+            "altavoces de macbook",
+            "bocinas integradas",
+            "bocinas internas",
+            "bocinas del macbook",
+            "altavoces del imac",
+            "bocinas del imac",
         ),
-        None,
     )
-
-    if input_device is None:
-        raise RuntimeError(f"No encuentro el micrófono: {INPUT_DEVICE_NAME}")
-
-    if output_device is None:
-        raise RuntimeError(f"No encuentro los auriculares: {OUTPUT_DEVICE_NAME}")
 
     return devices, input_device, output_device
 
@@ -420,7 +507,7 @@ def show_configuration(
     print("Modelo Whisper:", whisper_model_path.name)
 
     print("\nMicrófono:", devices[input_device]["name"])
-    print("Auriculares:", devices[output_device]["name"])
+    print("Salida de audio:", devices[output_device]["name"])
 
 
 # =====================================
